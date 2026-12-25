@@ -134,17 +134,18 @@ class FranchiseViewSet(viewsets.ModelViewSet):
     def destroy_by_name(self, request, name=None):
         self._require_admin()
         instance = get_object_or_404(AddFranchise.objects.all(), name=name)
-        self.kwargs["pk"] = instance.pk
-        return self.destroy(request, *args, **kwargs)
+        return self._destroy_instance(instance)
 
     # -------------------- Delete Franchise --------------------
     def destroy(self, request, *args, **kwargs):
         self._require_admin()
-        instance = self.get_object()
+        return self._destroy_instance(self.get_object())
+
+    def _destroy_instance(self, instance):
         try:
             with transaction.atomic():
                 # Delete related students
-                deleted_students = Student.objects.filter(franchise=instance).delete()
+                deleted_students = Student.objects.filter(franchise=instance.name).delete()
                 print(f"Deleted {deleted_students[0]} students linked to franchise {instance.name}")
 
                 # Delete related staff
