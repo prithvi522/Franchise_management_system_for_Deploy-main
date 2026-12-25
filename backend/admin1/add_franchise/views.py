@@ -148,9 +148,15 @@ class FranchiseViewSet(viewsets.ModelViewSet):
                 deleted_students = Student.objects.filter(franchise=instance.name).delete()
                 print(f"Deleted {deleted_students[0]} students linked to franchise {instance.name}")
 
-                # Delete related staff
-                deleted_staff = instance.staff.all().delete()
-                print(f"Deleted {deleted_staff[0]} staff linked to franchise {instance.name}")
+                # Delete staff login users first so no orphan accounts remain.
+                staff_members = list(instance.staff.select_related("user").all())
+                deleted_staff_count = len(staff_members)
+                for staff_member in staff_members:
+                    if staff_member.user_id:
+                        staff_member.user.delete()
+                    else:
+                        staff_member.delete()
+                print(f"Deleted {deleted_staff_count} staff linked to franchise {instance.name}")
 
                 # Delete related batches
                 deleted_batches = Batch.objects.filter(franchise=instance.name).delete()
