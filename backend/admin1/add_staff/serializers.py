@@ -105,13 +105,19 @@ class StaffSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         user_data = validated_data.pop("user", {})
         validated_data.pop("send_credentials", None)
-        validated_data.pop("password", None)
+        password = validated_data.pop("password", None)
         email = user_data.get("email")
 
-        if instance.user and email:
-            instance.user.email = email
-            instance.user.username = email
-            instance.user.save(update_fields=["email", "username"])
+        if instance.user and (email or password):
+            if email:
+                instance.user.email = email
+                instance.user.username = email
+            if password:
+                instance.user.set_password(password)
+            update_fields = ["email", "username"] if email else []
+            if password:
+                update_fields.append("password")
+            instance.user.save(update_fields=update_fields)
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
