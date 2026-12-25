@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.core.exceptions import ObjectDoesNotExist
 from .models import Student
 from admin1.add_batch.models import Batch
 from admin1.add_course.models import Course
@@ -8,14 +9,21 @@ import re
 UNSET = object()
 
 
+def _safe_related(instance, relation):
+    try:
+        return getattr(instance, relation, None)
+    except ObjectDoesNotExist:
+        return None
+
+
 def get_user_franchise(user):
-    """Resolve the franchise associated with an admin-side user profile."""
-    franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
+    """Resolve an optional franchise or staff one-to-one relation safely."""
+    franchise = _safe_related(user, "branch") or _safe_related(user, "franchise")
     if franchise:
         return franchise
 
-    staff_profile = getattr(user, "staff", None)
-    return getattr(staff_profile, "franchise", None) if staff_profile else None
+    staff_profile = _safe_related(user, "staff")
+    return _safe_related(staff_profile, "franchise") if staff_profile else None
 
 
 class StudentSerializer(serializers.ModelSerializer):
