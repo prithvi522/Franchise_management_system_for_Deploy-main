@@ -1,7 +1,7 @@
 import logging
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils.crypto import get_random_string
 from rest_framework import serializers
 
@@ -124,13 +124,18 @@ class StaffSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         {"password": "A password is required when creating a staff login."}
                     )
-                user = User.objects.create_user(
-                    username=email,
-                    email=email,
-                    password=password,
-                    role="staff",
-                    password_change_required=send_credentials,
-                )
+                try:
+                    with transaction.atomic():
+                        user = User.objects.create_user(
+                            username=email,
+                            email=email,
+                            password=password,
+                            role="staff",
+                            password_change_required=send_credentials,
+                        )
+                except IntegrityError:
+                    # A concurrent create may claim the same login email; keep the contact profile.
+                    user = None
             staff = Staff.objects.create(
                 user=user,
                 email=email,
