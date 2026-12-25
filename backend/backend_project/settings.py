@@ -105,9 +105,14 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "backend_project.wsgi.application"
 
-# ── Database (Render → DATABASE_URL; fallback to sqlite) ─────────
-DATABASE_URL = os.environ.get("DATABASE_URL")
+# ── Database (PostgreSQL in production; SQLite only for local development) ──
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
 if not DATABASE_URL:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "DATABASE_URL must be configured in production. Set it to the Render PostgreSQL connection string."
+        )
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -117,29 +122,44 @@ if not DATABASE_URL:
 else:
     parsed_database_url = urlparse(DATABASE_URL)
     if parsed_database_url.scheme in ("postgres", "postgresql"):
-        database_config = {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": unquote(parsed_database_url.path.lstrip("/")),
-            "USER": unquote(parsed_database_url.username or ""),
-            "PASSWORD": unquote(parsed_database_url.password or ""),
-            "HOST": parsed_database_url.hostname or "",
-            "PORT": str(parsed_database_url.port or ""),
-            "CONN_MAX_AGE": 0,
-        }
+        database_name = unquote(parsed_database_url.path.lstrip("/"))
+        database_host = parsed_database_url.hostname or ""
+        if not database_name or not database_host or not parsed_database_url.username:
+            raise ImproperlyConfigured(
+                "DATABASE_URL must include a database name, username, and host."
+            )
+
         query_options = parse_qs(parsed_database_url.query)
-        database_config["OPTIONS"] = {
+        database_options = {
             key: values[-1] for key, values in query_options.items()
         }
-        if "sslmode" not in database_config["OPTIONS"]:
-            database_config["OPTIONS"]["sslmode"] = "require"
-    elif parsed_database_url.scheme == "sqlite":
-        database_config = {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": unquote(parsed_database_url.path.lstrip("/")),
+        if database_host not in ("localhost", "127.0.0.1"):
+            database_options.setdefault("sslmode", "require")
+
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.postgresql",
+                "NAME": database_name,
+                "USER": unquote(parsed_database_url.username or ""),
+                "PASSWORD": unquote(parsed_database_url.password or ""),
+                "HOST": database_host,
+                "PORT": str(parsed_database_url.port or 5432),
+                "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+                "CONN_HEALTH_CHECKS": True,
+                "OPTIONS": database_options,
+            }
+        }
+    elif parsed_database_url.scheme == "sqlite" and DEBUG:
+        DATABASES = {
+            "default": {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": unquote(parsed_database_url.path.lstrip("/")),
+            }
         }
     else:
-        raise ValueError(f"Unsupported DATABASE_URL scheme: {parsed_database_url.scheme}")
-    DATABASES = {"default": database_config}
+        raise ImproperlyConfigured(
+            "Production requires PostgreSQL. SQLite DATABASE_URL is allowed only when DEBUG=True."
+        )
 
 # ── Passwords ────────────────────────────────────────────────────
 AUTH_PASSWORD_VALIDATORS = [
@@ -228,14 +248,19 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-# ── Email (move secrets to env) ──────────────────────────────────
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = "smtp.gmail.com"
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "shoratteam@gmail.com")
+# ── Optional SMTP email (Gmail App Password supplied by environment) ──
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "15"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "shoratinnovations@gmail.com")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER)
 
 # ── Security behind Render proxy ─────────────────────────────────
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
