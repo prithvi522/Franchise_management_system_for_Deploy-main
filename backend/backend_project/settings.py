@@ -7,12 +7,16 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR.parent / ".env")
 
+
+def _csv_env(name):
+    return [value.strip() for value in os.getenv(name, "").split(",") if value.strip()]
+
 # ── Core ─────────────────────────────────────────────────────────
 DEBUG = os.getenv("DJANGO_DEBUG", os.getenv("DEBUG", "False")).lower() == "true"
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 
 # ALLOWED HOSTS and CSRF trusted origins (include exact frontend origin)
-ALLOWED_HOSTS = [
+ALLOWED_HOSTS = _csv_env("ALLOWED_HOSTS") or [
     "localhost",
     "127.0.0.1",
     "franchise-management-system-for-deploy-1.onrender.com",   # backend on Render
@@ -22,14 +26,19 @@ ALLOWED_HOSTS = [
     "franchise.shoratinnovations.com",
 
 ]
+render_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
 
-CSRF_TRUSTED_ORIGINS = [
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "https://franchise-management-system-for-deploy-1.onrender.com",
     "https://franchise-management-system-for-deploy1.onrender.com",
+    "https://franchise-management-system-for-deploy-6d5f.onrender.com",
     "https://franchise.shoratinnovations.com",
-]
+    *_csv_env("CSRF_TRUSTED_ORIGINS"),
+]))
 
 # ── Apps ─────────────────────────────────────────────────────────
 INSTALLED_APPS = [
@@ -150,13 +159,15 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # ── CORS ─────────────────────────────────────────────────────────
 # Add exact origins (include https://) — frontend origin is critical and must match browser origin
-CORS_ALLOWED_ORIGINS = [
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys([
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "https://franchise-management-system-for-deploy1.onrender.com",   # frontend (exact)
     "https://franchise-management-system-for-deploy-1.onrender.com",  # backend origin (if needed)
+    "https://franchise-management-system-for-deploy-6d5f.onrender.com",
     "https://franchise.shoratinnovations.com",
-]
+    *_csv_env("CORS_ALLOWED_ORIGINS"),
+]))
 
 if DEBUG:
     # Vite can advance to another port when its default is occupied.
