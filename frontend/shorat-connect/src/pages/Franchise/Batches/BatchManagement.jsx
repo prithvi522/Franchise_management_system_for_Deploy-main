@@ -254,7 +254,6 @@ const BatchManagement = () => {
   const [batchForm, setBatchForm] = useState({
     name: "",
     franchise: "", // <-- added this to store franchise name
-    students: "",
     start: "",
     end: "",
     status: "Active",
