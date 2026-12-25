@@ -90,8 +90,9 @@ export default function StaffManagement() {
   const handleAddStaffSubmit = async (e) => {
     e.preventDefault();
     try {
+      const { franchise: _ignoredFranchise, ...staffPayload } = newStaff;
       await api.post("staff/", {
-        ...newStaff,
+        ...staffPayload,
         salary: Number(newStaff.salary),
       });
       setOpen(false);
