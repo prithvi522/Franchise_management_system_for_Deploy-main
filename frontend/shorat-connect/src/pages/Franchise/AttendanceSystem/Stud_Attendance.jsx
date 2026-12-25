@@ -98,12 +98,12 @@ const StudentAttendance = () => {
       status === "Absent" &&
       (inTime || outTime)
     ) {
-      alert("Cannot mark Absent if In/Out times are already entered.");
+      alert("Clear In/Out times before marking Absent or Leave.");
       return;
     }
 
-    // Require time for Present, Half Day, WFH
-    if (["Present", "Half Day", "WFH"].includes(status)) {
+    // Require time for Present, Half Day, Leave
+    if (["Present", "Half Day"].includes(status)) {
       if (!inTime || !outTime) {
         alert(`Please select both In Time and Out Time before marking as ${status}.`);
         return;
@@ -231,7 +231,7 @@ const StudentAttendance = () => {
                     />
                   </td>
                   <td className="px-4 py-2 flex gap-2 flex-wrap">
-                    {["Present", "Absent", "Half Day", "WFH"].map((status) => (
+                    {["Present", "Absent", "Half Day", "Leave"].map((status) => (
                       <button
                         key={status}
                         onClick={() => markAttendance(s.id, status)}
@@ -266,7 +266,7 @@ const StudentAttendance = () => {
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50 sticky top-0">
                 <tr>
-                  {["Student", "Branch", "Present", "Absent", "Half Day", "WFH"].map(
+                  {["Student", "Branch", "Present", "Absent", "Half Day", "Leave"].map(
                     (h) => (
                       <th
                         key={h}
@@ -286,7 +286,7 @@ const StudentAttendance = () => {
                     <td className="px-4 py-2 text-green-600 font-semibold">{s.present}</td>
                     <td className="px-4 py-2 text-red-600 font-semibold">{s.absent}</td>
                     <td className="px-4 py-2 text-yellow-600 font-semibold">{s.half_day}</td>
-                    <td className="px-4 py-2 text-blue-600 font-semibold">{s.wfh}</td>
+                    <td className="px-4 py-2 text-blue-600 font-semibold">{s.leave}</td>
                   </tr>
                 ))}
               </tbody>
