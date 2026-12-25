@@ -100,19 +100,60 @@ class StudentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         franchise_id = validated_data.pop("franchise_id", UNSET)
         user = self.context["request"].user
+        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser
+        batch = validated_data.get("batch")
 
-        if franchise_id is not UNSET:
-            validated_data["franchise"] = self._resolve_franchise_value(franchise_id, user)
-        elif getattr(user, "role", None) != "admin" and not user.is_superuser:
-            validated_data["franchise"] = self._resolve_franchise_value(None, user)
+        if is_admin:
+            if franchise_id is not UNSET and franchise_id is not None:
+                franchise_name = self._resolve_franchise_value(franchise_id, user)
+            else:
+                franchise_name = batch.franchise if batch else None
+
+            if batch and franchise_name and batch.franchise != franchise_name:
+                raise serializers.ValidationError(
+                    {"batch": "The selected batch belongs to a different franchise."}
+                )
+            validated_data["franchise"] = franchise_name
+        else:
+            franchise_name = self._resolve_franchise_value(franchise_id if franchise_id is not UNSET else None, user)
+            if batch and batch.franchise != franchise_name:
+                raise serializers.ValidationError(
+                    {"batch": "The selected batch belongs to a different franchise."}
+                )
+            validated_data["franchise"] = franchise_name
 
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
-        franchise_id = validated_data.pop("franchise_id", serializers.empty)
+        franchise_id = validated_data.pop("franchise_id", UNSET)
         user = self.context["request"].user
+        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser
+        batch = validated_data.get("batch", instance.batch)
 
-        if franchise_id is not serializers.empty:
-            validated_data["franchise"] = self._resolve_franchise_value(franchise_id, user)
+        if is_admin:
+            if franchise_id is UNSET:
+                franchise_name = instance.franchise
+            elif franchise_id is None:
+                franchise_name = None
+            else:
+                franchise_name = self._resolve_franchise_value(franchise_id, user)
+
+            if batch and not franchise_name:
+                franchise_name = batch.franchise
+            if batch and franchise_name != batch.franchise:
+                raise serializers.ValidationError(
+                    {"batch": "The selected batch belongs to a different franchise."}
+                )
+            validated_data["franchise"] = franchise_name
+        else:
+            franchise = get_user_franchise(user)
+            if not franchise:
+                raise serializers.ValidationError(
+                    {"franchise_id": "Your account is not linked to a franchise."}
+                )
+            if batch and batch.franchise != franchise.name:
+                raise serializers.ValidationError(
+                    {"batch": "You can only assign a batch from your own franchise."}
+                )
 
         return super().update(instance, validated_data)
