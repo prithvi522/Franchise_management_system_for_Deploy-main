@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
 
 # BASE
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -13,7 +14,12 @@ def _csv_env(name):
 
 # ── Core ─────────────────────────────────────────────────────────
 DEBUG = os.getenv("DJANGO_DEBUG", os.getenv("DEBUG", "False")).lower() == "true"
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "dev-only-insecure-key"
+    else:
+        raise ImproperlyConfigured("SECRET_KEY must be set in production.")
 
 # ALLOWED HOSTS and CSRF trusted origins (include exact frontend origin)
 ALLOWED_HOSTS = _csv_env("ALLOWED_HOSTS") or [

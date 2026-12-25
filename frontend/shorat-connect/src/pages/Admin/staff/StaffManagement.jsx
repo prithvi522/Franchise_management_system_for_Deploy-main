@@ -130,8 +130,8 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
 
     // Password validation (new or changed)
     if (!staffData || password.trim() !== "") {
-      if (password.length !== 6) {
-        alert("Password must be exactly 6 characters long");
+      if (password.length < 8) {
+        alert("Password must contain at least 8 characters");
         return;
       }
       if (password[0] !== password[0].toUpperCase()) {

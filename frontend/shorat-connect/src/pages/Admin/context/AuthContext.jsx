@@ -5,7 +5,7 @@ export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
     // Correctly initialize state, perhaps from localStorage
-    const [authToken, setAuthToken] = useState(localStorage.getItem('authToken') || null);
+    const [authToken, setAuthToken] = useState(localStorage.getItem('access_token') || localStorage.getItem('token') || localStorage.getItem('authToken') || null);
 
     const login = (token) => {
         setAuthToken(token);

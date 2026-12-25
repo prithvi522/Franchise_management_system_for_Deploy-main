@@ -24,7 +24,13 @@ const ReportsAnalytics = () => {
       setLoading(true);
       try {
         const franchiseRes = await api.get("franchise/");
-        const franchiseData = franchiseRes.data;
+        const franchiseList = Array.isArray(franchiseRes.data)
+          ? franchiseRes.data
+          : franchiseRes.data.results || [];
+        const franchiseData = franchiseList[0] || null;
+        if (!franchiseData) {
+          throw new Error("No franchise is linked to this account.");
+        }
         setLoggedInFranchise(franchiseData);
 
         const studentsRes = await api.get("students/");
@@ -32,12 +38,10 @@ const ReportsAnalytics = () => {
           ? studentsRes.data
           : studentsRes.data.results || [];
 
-        const filteredStudents = studentsList.filter(
-          (s) => s.franchise && s.franchise.id === franchiseData.id
-        );
-        setStudents(filteredStudents);
+        // The backend already scopes this list to the signed-in franchise.
+        setStudents(studentsList);
 
-        const fees = filteredStudents.reduce(
+        const fees = studentsList.reduce(
           (acc, s) => {
             const total = Number(s.total_fees || 0);
             const paid = Number(s.fees_paid || 0);

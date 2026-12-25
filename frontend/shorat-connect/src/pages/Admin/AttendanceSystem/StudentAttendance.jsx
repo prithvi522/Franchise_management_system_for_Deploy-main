@@ -170,7 +170,7 @@ useEffect(() => {
                       {r.status === "Present" && <span className="text-green-600">Present</span>}
                       {r.status === "Absent" && <span className="text-red-600">Absent</span>}
                       {r.status === "Half Day" && <span className="text-yellow-600">Half Day</span>}
-                      {r.status === "WFH" && <span className="text-blue-600">WFH</span>}
+                      {r.status === "Leave" && <span className="text-blue-600">Leave</span>}
                     </td>
                     <td className="px-3 md:px-4 py-2">{r.remarks || "-"}</td>
                   </tr>
@@ -201,7 +201,7 @@ useEffect(() => {
                 <th className="border px-3 md:px-4 py-2">Present</th>
                 <th className="border px-3 md:px-4 py-2">Absent</th>
                 <th className="border px-3 md:px-4 py-2">Half Day</th>
-                <th className="border px-3 md:px-4 py-2">WFH</th>
+                <th className="border px-3 md:px-4 py-2">Leave</th>
               </tr>
             </thead>
             <tbody>
@@ -212,7 +212,7 @@ useEffect(() => {
                   <td className="px-3 md:px-4 py-2 text-green-600 font-semibold">{s.present}</td>
                   <td className="px-3 md:px-4 py-2 text-red-600 font-semibold">{s.absent}</td>
                   <td className="px-3 md:px-4 py-2 text-yellow-600 font-semibold">{s.half_day}</td>
-                  <td className="px-3 md:px-4 py-2 text-blue-600 font-semibold">{s.wfh}</td>
+                  <td className="px-3 md:px-4 py-2 text-blue-600 font-semibold">{s.leave}</td>
                 </tr>
               ))}
             </tbody>

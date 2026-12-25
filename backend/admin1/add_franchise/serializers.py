@@ -1,5 +1,3 @@
-import threading
-from django.core.mail import send_mail
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from .models import AddFranchise
@@ -7,22 +5,6 @@ from django.core.validators import EmailValidator
 
 
 User = get_user_model()
-
-def send_welcome_email(email, franchise_name, password):
-    try:
-        send_mail(
-            subject="Franchise Management System Login",
-            message=(
-                f"Hello {franchise_name},\n\n"
-                f"Your password for Franchise Management System is: {password}\n\n"
-                f"Please change your password after first login."
-            ),
-            from_email="shoratteam@gmail.com",
-            recipient_list=[email],
-            fail_silently=False,
-        )
-    except Exception as e:
-        print("Failed to send email:", e)
 
 # class FranchiseSerializer(serializers.ModelSerializer):
 #     # For create/update (optional on update)
@@ -109,7 +91,7 @@ def send_welcome_email(email, franchise_name, password):
 #         return instance
 class FranchiseSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(write_only=True, required=True)
-    password = serializers.CharField(write_only=True, required=False)
+    password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
 
     user_id = serializers.IntegerField(source="user.id", read_only=True)
     user_email = serializers.EmailField(source="user.email", read_only=True)
@@ -128,9 +110,23 @@ class FranchiseSerializer(serializers.ModelSerializer):
             "user_email",
         ]
 
+    def validate(self, attrs):
+        if self.instance is None:
+            password = attrs.get("password", "")
+            if not password:
+                raise serializers.ValidationError({"password": "A password is required."})
+            if len(password) < 8:
+                raise serializers.ValidationError({"password": "Password must contain at least 8 characters."})
+            if " " in password:
+                raise serializers.ValidationError({"password": "Password cannot contain spaces."})
+            letters = [character for character in password if character.isalpha()]
+            if letters and not letters[0].isupper():
+                raise serializers.ValidationError({"password": "Password must start with an uppercase letter."})
+        return attrs
+
     def create(self, validated_data):
         email = validated_data.pop("email")
-        password = validated_data.pop("password", "123456")
+        password = validated_data.pop("password")
         name = validated_data.get("name")
 
         User = get_user_model()

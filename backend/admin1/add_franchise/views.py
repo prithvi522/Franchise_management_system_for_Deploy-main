@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.apps import apps
 from rest_framework import viewsets, status, serializers
+from rest_framework.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -29,7 +31,7 @@ def validate_password(password):
     - If letters exist, the first one must be uppercase
     - Numbers allowed freely
     """
-    if " " in password:
+    if len(password) < 8 or " " in password:
         return False
     letters = re.findall(r"[A-Za-z]", password)
     if letters:
@@ -45,7 +47,7 @@ def validate_password(password):
 
 #     def perform_create(self, serializer):
 #         email = self.request.data.get("email", "").strip()
-#         password = self.request.data.get("password", "").strip() or "123456"
+#         password = self.request.data.get("password", "").strip()
 
 #         # ✅ 1. Email required
 #         if not email:
@@ -80,11 +82,28 @@ def validate_password(password):
 class FranchiseViewSet(viewsets.ModelViewSet):
     queryset = AddFranchise.objects.all().order_by('-created_at')
     serializer_class = FranchiseSerializer
-    lookup_field = "id"  # safer than "name"
+    lookup_field = "id"
+    lookup_url_kwarg = "pk"
+
+    def get_queryset(self):
+        user = self.request.user
+        if getattr(user, "role", None) == "admin" or user.is_superuser:
+            return AddFranchise.objects.all().order_by("-created_at")
+        return AddFranchise.objects.filter(user=user).order_by("-created_at")
+
+    def _require_admin(self):
+        user = self.request.user
+        if getattr(user, "role", None) != "admin" and not user.is_superuser:
+            raise PermissionDenied("Only administrators can manage franchises.")
 
     def perform_create(self, serializer):
+        self._require_admin()
         email = self.request.data.get("email", "").strip()
         password = self.request.data.get("password", "").strip() or "123456"
+
+        # Credentials must be explicitly supplied; never fall back to a shared default.
+        if not password:
+            raise serializers.ValidationError({"password": "A password is required."})
 
         # ✅ 1. Email required
         if not email:
@@ -112,21 +131,36 @@ class FranchiseViewSet(viewsets.ModelViewSet):
 
         serializer.save()
 
+    def perform_update(self, serializer):
+        self._require_admin()
+        serializer.save()
 
-        
+    def destroy_by_name(self, request, name=None):
+        self._require_admin()
+        instance = get_object_or_404(AddFranchise.objects.all(), name=name)
+        return self._destroy_instance(instance)
 
     # -------------------- Delete Franchise --------------------
     def destroy(self, request, *args, **kwargs):
-        instance = self.get_object()
+        self._require_admin()
+        return self._destroy_instance(self.get_object())
+
+    def _destroy_instance(self, instance):
         try:
             with transaction.atomic():
                 # Delete related students
-                deleted_students = Student.objects.filter(franchise=instance).delete()
+                deleted_students = Student.objects.filter(franchise=instance.name).delete()
                 print(f"Deleted {deleted_students[0]} students linked to franchise {instance.name}")
 
-                # Delete related staff
-                deleted_staff = instance.staff.all().delete()
-                print(f"Deleted {deleted_staff[0]} staff linked to franchise {instance.name}")
+                # Delete staff login users first so no orphan accounts remain.
+                staff_members = list(instance.staff.select_related("user").all())
+                deleted_staff_count = len(staff_members)
+                for staff_member in staff_members:
+                    if staff_member.user_id:
+                        staff_member.user.delete()
+                    else:
+                        staff_member.delete()
+                print(f"Deleted {deleted_staff_count} staff linked to franchise {instance.name}")
 
                 # Delete related batches
                 deleted_batches = Batch.objects.filter(franchise=instance.name).delete()

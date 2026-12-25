@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { getApi } from "@/utils/api";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import Header from "./Header";
 import { AdminSidebar } from "../Layout/AdminSidebar";
@@ -27,27 +28,41 @@ export default function AdminLayout({ onLogout, user }) {
   ]);
 
   const [notifications, setNotifications] = useState([]);
-  const API_BASE = "http://127.0.0.1:8000/api/notifications/";
-
   useEffect(() => {
-    fetch(API_BASE)
-      .then((res) => res.json())
-      .then((data) => setNotifications(data))
-      .catch((err) => console.error("Error fetching notifications:", err));
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const response = await getApi().get("notifications/");
+        if (active) {
+          const data = Array.isArray(response.data) ? response.data : response.data.results || [];
+          setNotifications(data);
+        }
+      } catch (err) {
+        console.error("Error fetching notifications:", err);
+      }
+    };
+    loadNotifications();
+    return () => { active = false; };
   }, []);
 
-  const handleMarkRead = (id) => {
-    fetch(`${API_BASE}${id}/mark_read/`, { method: "POST" }).then(() => {
+  const handleMarkRead = async (id) => {
+    try {
+      await getApi().post(`notifications/${id}/mark_read/`);
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
       );
-    });
+    } catch (err) {
+      console.error("Error marking notification as read:", err);
+    }
   };
 
-  const handleMarkAllRead = () => {
-    fetch(`${API_BASE}mark_all_read/`, { method: "POST" }).then(() => {
+  const handleMarkAllRead = async () => {
+    try {
+      await getApi().post("notifications/mark_all_read/");
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    });
+    } catch (err) {
+      console.error("Error marking all notifications as read:", err);
+    }
   };
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
@@ -83,7 +98,7 @@ export default function AdminLayout({ onLogout, user }) {
         {/* ✅ Main Content Area */}
         <main className="flex-1 p-4 sm:p-6 overflow-y-auto bg-gray-50">
           <Routes>
-            <Route path="dashboard" element={<DashboardContent />} />
+            <Route path="dashboard" element={<DashboardContent onLogout={onLogout} />} />
             <Route path="settings" element={<AdminSetting />} />
             <Route path="franchise" element={<FranchiseManagement />} />
             <Route path="course" element={<CourseManagement />} />

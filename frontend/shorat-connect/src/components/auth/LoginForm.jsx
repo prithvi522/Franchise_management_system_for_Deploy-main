@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useContext } from "react";
+import { AuthContext } from "@/pages/Admin/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ export const LoginForm = ({ onLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const { login: setAuthenticatedToken } = useContext(AuthContext);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -53,9 +55,10 @@ export const LoginForm = ({ onLogin }) => {
       if (response.ok) {
         // ✅ Save JWT tokens + role/branch/email
         localStorage.setItem("access_token", data.access);
+        setAuthenticatedToken(data.access);
         localStorage.setItem("refresh_token", data.refresh);
         localStorage.setItem("role", data.role || role);
-        localStorage.setItem("branch", data.branch || "");
+        localStorage.setItem("branch", data.branch ? JSON.stringify(data.branch) : "");
         localStorage.setItem("email", email);
 
         toast({

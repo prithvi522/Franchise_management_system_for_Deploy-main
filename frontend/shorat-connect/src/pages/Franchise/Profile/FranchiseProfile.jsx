@@ -15,7 +15,7 @@ export default function FranchiseProfile({ user }) {
             </div>
             <div>
               <h2 className="text-xl font-semibold text-gray-900">
-                {user?.name || "Franchise Head"}
+                {user?.branch?.name || user?.name || "Franchise Head"}
               </h2>
               <p className="text-gray-500 text-sm">{user?.email || "user@example.com"}</p>
             </div>
@@ -27,14 +27,6 @@ export default function FranchiseProfile({ user }) {
               <span className="text-gray-900">
                 {user?.role === "franchise_head" ? "Franchise Head" : user?.role || "User"}
               </span>
-            </div>
-            <div className="flex justify-between border-b pb-2">
-              <span className="font-medium text-gray-600">Department</span>
-              <span className="text-gray-900">{user?.department || "Management"}</span>
-            </div>
-            <div className="flex justify-between border-b pb-2">
-              <span className="font-medium text-gray-600">Joined</span>
-              <span className="text-gray-900">{user?.joined || "Jan 2023"}</span>
             </div>
           </div>
         </CardContent>

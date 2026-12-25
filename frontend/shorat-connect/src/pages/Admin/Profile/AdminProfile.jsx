@@ -1,9 +1,7 @@
-import { useLocation } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function AdminProfile() {
-  const location = useLocation();
-  const email = location.state?.email || "No email available";
+  const email = localStorage.getItem("email") || "No email available";
 
   return (
     <div className="p-6 flex justify-center">
