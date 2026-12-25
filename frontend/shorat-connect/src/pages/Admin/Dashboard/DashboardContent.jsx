@@ -108,7 +108,9 @@ export const DashboardContent = () => {
             <Button variant="outline" onClick={() => navigate("/admin/reports")}>
               View Reports
             </Button>
-            <Button variant="outline">Generate Certificate</Button>
+            <Button variant="outline" onClick={() => navigate("/admin/student")}>
+              Manage Students
+            </Button>
           </CardContent>
         </Card>
       </div>
