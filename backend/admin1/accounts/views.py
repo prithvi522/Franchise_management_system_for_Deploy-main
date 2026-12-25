@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, login
+from django.core.exceptions import ObjectDoesNotExist
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 import json
@@ -8,14 +9,21 @@ from rest_framework_simplejwt.tokens import RefreshToken
 User = get_user_model()
 
 
+def _safe_related(instance, relation):
+    try:
+        return getattr(instance, relation, None)
+    except ObjectDoesNotExist:
+        return None
+
+
 def _user_franchise_payload(user):
     """Return JSON-safe franchise metadata for each account type."""
-    franchise = getattr(user, "branch", None)
+    franchise = _safe_related(user, "branch")
     if franchise is None:
-        franchise = getattr(user, "franchise", None)
+        franchise = _safe_related(user, "franchise")
     if franchise is None:
-        staff_profile = getattr(user, "staff", None)
-        franchise = getattr(staff_profile, "franchise", None) if staff_profile else None
+        staff_profile = _safe_related(user, "staff")
+        franchise = _safe_related(staff_profile, "franchise") if staff_profile else None
 
     if franchise is None:
         return None
