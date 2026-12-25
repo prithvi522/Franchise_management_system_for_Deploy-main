@@ -1,0 +1,26 @@
+# Python cache & compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Django specific
+db.sqlite3
+*.log
+*.pot
+*.pyc
+*.mo
+
+# Environment
+.env
+venv/
+*.env
+.env*.local
+
+# IDE/Editor specific
+.vscode/
+.idea/
+
+# Node.js frontend
+node_modules/
+dist/
