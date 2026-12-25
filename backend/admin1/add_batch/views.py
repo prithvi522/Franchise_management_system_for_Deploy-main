@@ -12,7 +12,7 @@ class BatchViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
 
-        if getattr(user, "role", None) == "admin" or user.is_superuser or user.is_staff:
+        if getattr(user, "role", None) == "admin" or user.is_superuser:
             return Batch.objects.all().order_by("-start")
 
         franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
@@ -27,7 +27,7 @@ class BatchViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser or user.is_staff
+        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser
         franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
 
         if is_admin:
