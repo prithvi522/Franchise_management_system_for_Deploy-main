@@ -93,3 +93,19 @@ class StudentRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Student.objects.filter(email="nisha@example.com").exists())
+
+    def test_rejects_fees_paid_greater_than_total_fees(self):
+        response = self.client.post(
+            "/api/students/",
+            {
+                "name": "Ishita Kulkarni",
+                "email": "ishita@example.com",
+                "phone": "9876543213",
+                "total_fees": "1000",
+                "fees_paid": "1200",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Student.objects.filter(email="ishita@example.com").exists())
