@@ -36,7 +36,7 @@ export const DashboardContent = ({ onLogout = () => {} }) => {
     };
 
     fetchFranchises();
-  }, [token, navigate]);
+  }, [token, navigate, onLogout]);
 
   if (loading) return <p className="p-6">Loading franchises...</p>;
 
