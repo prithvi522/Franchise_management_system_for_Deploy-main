@@ -7,7 +7,6 @@ import { getApi } from "@/utils/api";
 const EMPTY_FORM = {
   name: "",
   franchise: "",
-  students: "0",
   start: "",
   end: "",
   status: "Active",
@@ -59,7 +58,6 @@ export default function BatchManagement() {
     setForm({
       name: batch.name || "",
       franchise: batch.franchise || "",
-      students: String(batch.students ?? 0),
       start: batch.start || "",
       end: batch.end || "",
       status: batch.status || "Active",
@@ -78,16 +76,10 @@ export default function BatchManagement() {
       setError("End date cannot be earlier than start date.");
       return;
     }
-    const students = Number(form.students);
-    if (!Number.isInteger(students) || students < 0) {
-      setError("Student count must be a non-negative whole number.");
-      return;
-    }
-
     setSaving(true);
     setError("");
     try {
-      const payload = { ...form, name: form.name.trim(), students };
+      const payload = { ...form, name: form.name.trim() };
       const api = getApi();
       if (editing) {
         await api.patch(`batches/${editing.id}/`, payload);
@@ -178,9 +170,6 @@ export default function BatchManagement() {
                   <option value="">Select franchise</option>
                   {franchises.map((franchise) => <option key={franchise.id} value={franchise.name}>{franchise.name}</option>)}
                 </select>
-              </label>
-              <label className="block space-y-1 text-sm font-medium">Student Count
-                <Input required type="number" min="0" step="1" value={form.students} onChange={(event) => setForm({ ...form, students: event.target.value })} />
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block space-y-1 text-sm font-medium">Start Date
