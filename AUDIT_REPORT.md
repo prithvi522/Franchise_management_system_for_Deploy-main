@@ -1,6 +1,6 @@
 # Franchise Management System audit and repair report
 
-**Review date:** 25 December 2026<br>
+**Review date:** 26 December 2026<br>
 **Feature branch:** `hostinger-production-audit`<br>
 **Deployment state:** source-only changes; no production database, live SMTP mailbox, Hostinger account, or deployment was accessed.
 
@@ -78,6 +78,7 @@ The React build only needs `VITE_API_URL=https://BACKEND_DOMAIN_PLACEHOLDER`. No
 - Backend test suite: **34 tests passed** across accounts, franchise, staff, students, attendance, batches, courses, events, notifications, and profiles. Credential email tests use Django's in-memory backend; no real email was sent.
 - Frontend `npm run build`: passed. Vite reported a 1.59 MB main chunk and stale Browserslist data; neither blocked the build.
 - Frontend `npm run lint`: passed.
+- GitHub Actions checks on PR #3: backend and frontend jobs completed successfully.
 - No real SMTP delivery, Hostinger/VPS connectivity, production PostgreSQL connectivity, live migration, merge, or deploy was performed.
 
 ## Deployment and review notes
