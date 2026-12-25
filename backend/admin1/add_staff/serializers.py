@@ -59,6 +59,15 @@ class StaffSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if attrs.get("send_credentials") and user and (
+            getattr(user, "role", None) != "admin" and not user.is_superuser
+        ):
+            raise serializers.ValidationError(
+                {"send_credentials": "Only administrators can email staff login credentials."}
+            )
+
         if self.instance is None and not attrs.get("password"):
             raise serializers.ValidationError(
                 {"password": "A password is required when creating a staff login."}
