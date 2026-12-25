@@ -27,7 +27,6 @@ class Student(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="student_records",
     )
 
     # Stored as the franchise name to preserve the existing schema contract.
