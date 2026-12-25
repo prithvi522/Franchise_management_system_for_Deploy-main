@@ -137,7 +137,7 @@ export default function StudentManagement() {
       phone: student.phone || "",
       course: student.course ? String(student.course) : "",
       batch: student.batch ? String(student.batch) : "",
-      franchise_id: franchise ? String(franchise.id) : "",
+      franchise_id: franchise ? String(franchise.id) : student.franchise_name ? "__preserve__" : "",
       total_fees: String(student.total_fees ?? 0),
       fees_paid: String(student.fees_paid ?? 0),
       status: student.status || "Active",
@@ -159,11 +159,14 @@ export default function StudentManagement() {
       phone: form.phone.trim(),
       course: form.course ? Number(form.course) : null,
       batch: form.batch ? Number(form.batch) : null,
-      franchise_id: form.franchise_id ? Number(form.franchise_id) : null,
       total_fees: Number(form.total_fees || 0),
       fees_paid: Number(form.fees_paid || 0),
       status: form.status,
     };
+
+    if (form.franchise_id !== "__preserve__") {
+      payload.franchise_id = form.franchise_id ? Number(form.franchise_id) : null;
+    }
 
     if (
       !Number.isFinite(payload.total_fees) ||
@@ -355,6 +358,7 @@ export default function StudentManagement() {
                 <label className="space-y-1 text-sm font-medium">Franchise (optional)
                   <select value={form.franchise_id} onChange={(event) => setForm({ ...form, franchise_id: event.target.value })} className="w-full rounded-md border bg-white px-3 py-2">
                     <option value="">No franchise assigned yet</option>
+                    {form.franchise_id === "__preserve__" && <option value="__preserve__">Keep existing: {editingStudent?.franchise_name}</option>}
                     {franchises.map((franchise) => <option key={franchise.id} value={franchise.id}>{franchise.name}</option>)}
                   </select>
                 </label>
