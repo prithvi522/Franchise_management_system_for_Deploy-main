@@ -16,7 +16,9 @@ class Staff(models.Model):
     franchise = models.ForeignKey(
         'add_franchise.AddFranchise',
         on_delete=models.CASCADE,
-        related_name='staff'
+        related_name='staff',
+        null=True,
+        blank=True,
     )
     phone = models.CharField(max_length=15)
     salary = models.DecimalField(max_digits=10, decimal_places=2)

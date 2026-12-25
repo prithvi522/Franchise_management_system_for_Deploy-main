@@ -17,8 +17,13 @@ class StaffSerializer(serializers.ModelSerializer):
     franchise = serializers.PrimaryKeyRelatedField(
         queryset=AddFranchise.objects.all(),
         required=False,
+        allow_null=True,
     )
-    franchise_name = serializers.CharField(source="franchise.name", read_only=True)
+    franchise_name = serializers.CharField(
+        source="franchise.name",
+        read_only=True,
+        allow_null=True,
+    )
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
     send_credentials = serializers.BooleanField(write_only=True, required=False, default=False)
     credentials_email_status = serializers.SerializerMethodField()

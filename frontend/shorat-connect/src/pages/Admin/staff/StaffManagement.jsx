@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Card,
   CardContent,
@@ -29,7 +28,7 @@ import { getApi } from "@/utils/api";
 import { Eye, EyeOff } from "lucide-react";
 
 // ===================== Staff Dialog =====================
-const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchisesLoading, franchiseError, onRetryFranchises, onGoToFranchises }) => {
+const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchisesLoading, franchiseError }) => {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -51,7 +50,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
         password: "",
         phone: staffData.phone || "",
         salary: staffData.salary || "",
-        franchise: staffData.franchise || franchises?.[0]?.id || "",
+        franchise: staffData.franchise ?? "",
         status: staffData.status || "Active",
       });
     } else {
@@ -88,7 +87,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
     const { name, email, password, phone, salary, franchise, status } = formData;
 
     // Required fields
-    const requiredFields = ["name", "email", "phone", "salary", "franchise", "status"];
+    const requiredFields = ["name", "email", "phone", "salary", "status"];
     for (let field of requiredFields) {
       if (!formData[field] || formData[field].toString().trim() === "") {
         alert(`${field.charAt(0).toUpperCase() + field.slice(1)} is required`);
@@ -137,7 +136,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
     try {
       const payload = {
         ...formData,
-        franchise: Number(franchise),
+        franchise: franchise ? Number(franchise) : null,
         salary: Number(salary),
         role: "Staff",
         send_credentials: !staffData && sendCredentials,
@@ -177,21 +176,6 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
         {franchisesLoading ? (
           <div className="space-y-3 py-6 text-center">
             <p className="text-sm text-gray-600">Loading franchise options...</p>
-          </div>
-        ) : !franchises.length ? (
-          <div className="space-y-4 py-4">
-            <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              <p className="font-semibold">A franchise is required before adding staff.</p>
-              <p className="mt-1">
-                {franchiseError || "No franchise records are available for this admin account yet."}
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="outline" onClick={onRetryFranchises}>Retry loading</Button>
-              <Button type="button" onClick={onGoToFranchises} className="bg-red-600 text-white hover:bg-red-700">
-                Go to Franchise Management
-              </Button>
-            </div>
           </div>
         ) : (
           <>
@@ -266,12 +250,14 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
             </select>
           </div>
           <div>
-            <Label>Franchise</Label>
+            <Label>Franchise (optional)</Label>
             <select name="franchise" value={formData.franchise} onChange={handleChange} className="w-full border rounded-md p-2">
+              <option value="">No franchise</option>
               {franchises.map((f) => (
                 <option key={f.id} value={f.id}>{f.name}</option>
               ))}
             </select>
+            {franchiseError && <p className="mt-1 text-xs text-amber-700">{franchiseError}</p>}
           </div>
         </div>
 
@@ -280,7 +266,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
         )}
 
         <DialogFooter className="flex flex-col sm:flex-row gap-2 justify-end mt-4">
-          {franchises.length > 0 && !franchisesLoading ? (
+          {!franchisesLoading ? (
             <>
               <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
               <Button type="button" onClick={handleSubmit}>{staffData ? "Update Staff" : "Add Staff"}</Button>
@@ -296,7 +282,6 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
 
 // ===================== Staff Management =====================
 const StaffManagement = () => {
-  const navigate = useNavigate();
   const [staffList, setStaffList] = useState([]);
   const [statusFilter, setStatusFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -326,14 +311,14 @@ const StaffManagement = () => {
       const loadedFranchises = toArray(franchiseResult.value.data);
       setFranchises(loadedFranchises);
       if (!loadedFranchises.length) {
-        setFranchiseError("Create a franchise first, then return here to add staff.");
+        setFranchiseError("No franchises are available. Staff can still be added without one.");
       }
     } else {
       console.error("Unable to load franchises:", franchiseResult.reason);
       setFranchises([]);
       setFranchiseError(
         franchiseResult.reason?.response?.data?.detail ||
-        "The franchise list could not be loaded. Check your connection and try again."
+        "Franchise options could not be loaded. Staff can still be added without one."
       );
     }
 
@@ -444,7 +429,7 @@ const StaffManagement = () => {
                       {staff.status}
                     </Badge>
                   </td>
-                  <td className="p-2">{staff.franchise_name || staff.franchise?.name || ""}</td>
+                  <td className="p-2">{staff.franchise_name || staff.franchise?.name || "Unassigned"}</td>
                   <td className="p-2 flex flex-col sm:flex-row gap-2">
                     <Button size="sm" variant="outline" onClick={() => { setEditingStaff(staff); setDialogOpen(true); }}>
                       Edit
@@ -469,11 +454,6 @@ const StaffManagement = () => {
         franchises={franchises}
         franchisesLoading={franchisesLoading}
         franchiseError={franchiseError}
-        onRetryFranchises={loadStaffData}
-        onGoToFranchises={() => {
-          setDialogOpen(false);
-          navigate("/admin/franchise");
-        }}
       />
     </Card>
   );

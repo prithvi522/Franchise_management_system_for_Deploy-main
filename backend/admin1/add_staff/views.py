@@ -62,8 +62,6 @@ class StaffListCreateAPIView(generics.ListCreateAPIView):
     def perform_create(self, serializer):
         user = self.request.user
         if _is_admin(user):
-            if "franchise" not in serializer.validated_data:
-                raise PermissionDenied("Select a franchise for the new staff member.")
             serializer.save(role="Staff")
             return
 
@@ -104,7 +102,7 @@ class StaffRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
         if not franchise or serializer.instance.franchise_id != franchise.pk:
             raise PermissionDenied("You can only update staff from your own franchise.")
         requested_franchise = serializer.validated_data.get("franchise", franchise)
-        if requested_franchise.pk != franchise.pk:
+        if requested_franchise is None or requested_franchise.pk != franchise.pk:
             raise PermissionDenied("You cannot move staff to another franchise.")
         serializer.save(franchise=franchise)
 

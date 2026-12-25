@@ -24,7 +24,7 @@ def send_staff_credentials_email(staff, initial_password):
         f"Login email: {staff.user.email}\n"
         f"Initial password: {initial_password}\n"
         f"Role: {staff.user.get_role_display()}\n"
-        f"Franchise: {staff.franchise.name}\n\n"
+        f"Franchise: {staff.franchise.name if staff.franchise else 'Unassigned'}\n\n"
         "Sign in to the Franchise Management System and change this password "
         "after your first login.\n\n"
         "If you did not expect this account, contact your administrator.\n"

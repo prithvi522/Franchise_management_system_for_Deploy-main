@@ -102,7 +102,7 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
                 if not is_admin and staff_member.franchise_id != franchise.pk:
                     raise PermissionDenied("You cannot record attendance for staff from another franchise.")
 
-                branch_name = staff_member.franchise.name
+                branch_name = staff_member.franchise.name if staff_member.franchise else "Unassigned"
                 obj, _created = StaffAttendance.objects.update_or_create(
                     staff=staff_member,
                     date=date,
@@ -129,12 +129,14 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
                 raise PermissionDenied("You cannot reassign attendance to staff from another franchise.")
             serializer.save(
                 staff=staff_member,
-                branch=staff_member.franchise.name,
+                branch=staff_member.franchise.name if staff_member.franchise else "Unassigned",
             )
             return
 
         staff_member = serializer.validated_data.get("staff", serializer.instance.staff)
-        serializer.save(branch=staff_member.franchise.name)
+        serializer.save(
+            branch=staff_member.franchise.name if staff_member.franchise else "Unassigned"
+        )
 
     def perform_destroy(self, instance):
         user = self.request.user
