@@ -1,57 +1,87 @@
-# Franchise Management System — Audit and Change Report
+# Franchise Management System audit and repair report
 
-## Scope
+**Review date:** 25 December 2026<br>
+**Feature branch:** `hostinger-production-audit`<br>
+**Deployment state:** source-only changes; no production database, live SMTP mailbox, Hostinger account, or deployment was accessed.
 
-This branch addresses the Student Management blocker first, then fixes related API, authorization, batch, staff, attendance, event, authentication, and reporting issues. It does not modify `main` or the running Render deployment.
+## Email failure diagnosis
 
-## Implemented in this branch
+The application reads Gmail SMTP credentials from backend environment variables. `EMAIL_HOST_PASSWORD` defaults to an empty value, so a deployment that omits the Google App Password cannot authenticate. The repository does not include the deployed environment or SMTP logs, therefore the exact live failure cannot be distinguished between a missing secret, Gmail authentication, network timeout, or recipient rejection. If the earlier deployment used a Render Free web service, outbound Gmail SMTP on port 587 is blocked there; this branch's deployment target is Hostinger VPS.
 
-| Area | Change |
+The staff API and UI now agree on `send_credentials`. Staff and login records commit before email is attempted, and SMTP failures preserve the created profile. The API persists `not_requested`, `sent`, or `failed`. `sent` records SMTP backend acceptance only; it is not proof that a message reached an inbox. See [`EMAIL_DELIVERY_DIAGNOSIS.md`](EMAIL_DELIVERY_DIAGNOSIS.md) for the safe staging procedure.
+
+The screenshot's duplicate-name/email error is handled separately from SMTP. Staff names and contact emails may repeat. User email remains unique because it is the login identifier; when a contact address is already attached to another login, the staff profile is still created without a second login. If the email checkbox was selected in that case, the response is `failed` with `staff_login_unavailable` because there is no new account/password to send.
+
+## Changes made
+
+- Moved staff credentials delivery to a plain-text plus HTML message with the required subject, sender, staff name, login email, initial password, role, franchise, sign-in URL, password-change instruction, and support address.
+- Added safe SMTP failure categories and structured logs for missing configuration, Gmail authentication, connection timeout/failure, TLS configuration, sender rejection, and recipient rejection. Message bodies, passwords, App Passwords, and raw SMTP details are not returned to the frontend.
+- Stored delivery status on the staff record and added an admin-only resend endpoint. A failed resend keeps the existing password and staff record; an accepted retry rotates the temporary password and requires a password change at first sign-in.
+- Allowed staff profiles without a franchise and allowed duplicate staff contact names/emails. The User table's unique login email remains intact.
+- Added mandatory initial password change for email-created staff logins and throttled, generic-response password reset endpoints with one-use Django reset tokens.
+- Removed baked-in Render hostnames from Django settings. Production now requires explicit `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and PostgreSQL `DATABASE_URL`; local SQLite remains available only with debug enabled. Added HTTPS security settings and configurable media root.
+- Restricted global franchise dashboard statistics to authenticated admins, removed a hard-coded franchise password fallback, and stopped returning raw franchise deletion exceptions or printing staff/franchise identifiers.
+- Fixed monthly attendance summaries to filter by both month and year.
+- Added root and backend environment examples and a Hostinger VPS deployment guide. No real secret is included.
+- Expanded CI to check migrations and run test modules across the installed app packages.
+
+## Module review
+
+| Area | Current result |
 |---|---|
-| Student registration | Course and batch are optional. Admin and franchise users can register students first, then assign or change course/batch later. |
-| Student API | Validates batch/franchise consistency, derives franchise assignment for franchise users, and scopes records to the signed-in user's franchise. |
-| Admin Student UI | Adds create, edit, delete, search, course/batch/franchise selectors, fee fields, status, and API error feedback. |
-| Franchise Student UI | Removes the requirement to create a batch before admission; supports optional course and batch assignment. |
-| Database migration | Adds a nullable, optional `Student.course` foreign key. Existing students remain unassigned to a course until updated. |
-| Batch Management | Adds admin create/edit/delete controls; restricts batch changes to admins/franchise heads; validates date ranges and franchise ownership. |
-| Batch totals | API returns the count of actual Student records linked to a batch, rather than trusting a manually entered count. |
-| Fee validation | API rejects negative totals/paid amounts and prevents fees paid from exceeding total fees. |
-| Email/deployment configuration | Adds Gmail SMTP environment settings, `.env.example`, Render deployment guidance, and optional staff credential email tests. |
-| Database configuration | Requires PostgreSQL `DATABASE_URL` in production; SQLite is limited to local development. Adds PostgreSQL SSL defaults, connection health checks, and configurable connection age. |
-| CI | Adds GitHub Actions for Django checks/tests and frontend production build/lint. |
-| Staff Management | Scopes staff lists and detail routes by role/franchise; franchise-side staff registration now supplies login email/password; staff can read only their own staff profile for attendance display. Admins can optionally email staff login email, initial password, role, and franchise from the configured sender. Email failure does not roll back staff creation. |
-| Attendance | Restricts listing and writes by role/franchise, validates franchise membership on bulk writes and reassignments, and aligns student status labels with the model (`Leave`, not `WFH`). |
-| Franchise Management | Restricts create/update/delete to admins, scopes non-admin listing, fixes delete-by-name handling, removes linked staff login accounts on franchise deletion, and requires an explicit initial password of at least eight characters. |
-| Events | Admins can create/update/delete events; franchise UI is read-only. API validates start/end date order. |
-| Login and notifications | Login now returns JSON-safe franchise details and updates the shared auth context; notification reads/updates require admin authentication. |
-| Reports | Franchise reports use the actual franchise list response and the API-scoped student list. Admin reports display the stored franchise name string correctly. |
-| Billing screens | Replaces blank pages with live fee-balance summaries based on student fee totals. |
+| Accounts and authentication | Role-based login and JWT are present. Initial credential accounts are required to change their password; login and reset endpoints are throttled. The default cache is process-local unless deployment configures shared caching, and browser tokens remain in local storage. |
+| Franchise management | Listing and mutation permissions are role-scoped; global stats are now admin-only. Franchise deletion still cascades to related records and must be treated as a destructive operation. |
+| Staff | Franchise assignment is optional for admins. Duplicate staff contact names/emails are allowed; duplicate login emails do not create a second User account. Email results are persisted and can be retried by admins. |
+| Students | Course and batch are nullable, so admission can happen before assignment. Existing fee validation and franchise/batch consistency checks remain. Student franchise is still a text field, not a normalized foreign key. |
+| Courses and batches | Existing admin/franchise permissions remain. Batch records do not have a Course foreign key, so a batch/course pairing cannot be fully validated at the database level. |
+| Attendance | Existing role and franchise scoping remains. Monthly summaries now filter by year as well as month. |
+| Events | Authenticated users can read the event list; admins retain write access. Event franchise ownership is not modeled, so event visibility is not per-franchise. |
+| Notifications | Existing admin notification endpoints remain protected. The model is system-wide and does not target a franchise or staff recipient. |
+| Payments and billing | The current pages summarize student fee totals and paid balances. There is no transaction ledger, receipt, refund, or online-payment API. |
+| Feedback and certificates | No persistent feedback workflow or certificate-generation backend exists in this repository. |
+| Deployment | Hostinger VPS is the supported target for this Django/PostgreSQL stack. Production domains and actual VPS plan remain placeholders pending the user's account/domain choices. |
 
-## Known incomplete areas in the repository
+## Environment variables
 
-These are not represented as completed features:
+For a backend production service, configure the following. `EMAIL_HOST_PASSWORD` must contain the Google App Password and must be stored as a backend secret.
 
-- **Payment transactions:** The new billing pages show current `total_fees` and `fees_paid` stored on Student records. There is still no transaction ledger, receipt generation, refund workflow, or online payment collection API.
-- **Feedback:** No Feedback model/API exists in this repository. Hard-coded sample feedback has been removed so the page no longer presents invented records.
-- **Franchise/staff notifications:** The current Notification model is system-wide and has no per-franchise recipient relation. This branch protects the existing admin notification functions; it does not implement per-franchise or per-staff notification delivery.
-- **Certificates:** No certificate-generation backend or workflow exists. The dashboard's inactive “Generate Certificate” button was replaced with a working Students navigation action.
-- **Course/batch compatibility:** Batch does not have a Course foreign key in the current schema, so the API cannot verify that a selected batch belongs to a selected course.
-- **Student franchise relation:** Student.franchise remains a text field for compatibility with existing data. A normalized foreign-key migration would require a separate data migration and reconciliation of existing franchise names.
+```ini
+DJANGO_DEBUG=False
+SECRET_KEY=<fresh random Django secret>
+ALLOWED_HOSTS=BACKEND_DOMAIN_PLACEHOLDER
+CORS_ALLOWED_ORIGINS=https://FRONTEND_DOMAIN_PLACEHOLDER
+CSRF_TRUSTED_ORIGINS=https://FRONTEND_DOMAIN_PLACEHOLDER,https://BACKEND_DOMAIN_PLACEHOLDER
+DATABASE_URL=postgresql://DB_USER:DB_PASSWORD@127.0.0.1:5432/DB_NAME
+DB_CONN_MAX_AGE=60
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_USE_SSL=False
+EMAIL_TIMEOUT=30
+EMAIL_HOST_USER=shoratinnovations@gmail.com
+EMAIL_HOST_PASSWORD=<Google App Password>
+DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com
+SERVER_EMAIL=shoratinnovations@gmail.com
+FRONTEND_URL=https://FRONTEND_DOMAIN_PLACEHOLDER
+PASSWORD_RESET_URL=https://FRONTEND_DOMAIN_PLACEHOLDER/reset-password
+SUPPORT_EMAIL=shoratinnovations@gmail.com
+```
 
-## Verification status
+The React build only needs `VITE_API_URL=https://BACKEND_DOMAIN_PLACEHOLDER`. No SMTP or database secret belongs in a frontend variable.
 
-- Added seven backend tests covering student admission/assignment/fee validation and optional staff credentials email behavior.
-- GitHub Actions run #5 passed: Django system checks and all seven backend tests; frontend production build and ESLint both passed.
-- CI uses a test-only SQLite database. It does not verify the live Render PostgreSQL connection or Gmail SMTP credentials.
-- The live Render application and production database have **not** been modified or smoke-tested by this branch.
+## Verification
 
-## Deployment notes
+- `python manage.py check`: passed in local and production-mode settings checks. The production-mode check used placeholder values and did not connect to PostgreSQL.
+- `python manage.py makemigrations --check --dry-run`: passed with no model changes missing a migration.
+- `migrate` followed by `migrate --check`: passed using an in-memory SQLite database only.
+- Backend test suite: **34 tests passed** across accounts, franchise, staff, students, attendance, batches, courses, events, notifications, and profiles. Credential email tests use Django's in-memory backend; no real email was sent.
+- Frontend `npm run build`: passed. Vite reported a 1.59 MB main chunk and stale Browserslist data; neither blocked the build.
+- Frontend `npm run lint`: passed.
+- No real SMTP delivery, Hostinger/VPS connectivity, production PostgreSQL connectivity, live migration, merge, or deploy was performed.
 
-- The existing Render startup configuration runs `python manage.py migrate --noinput` before Gunicorn, so the new nullable course migration will be applied during deployment.
-- Production must have a real `SECRET_KEY` and PostgreSQL `DATABASE_URL` environment variable. The application now fails closed rather than silently using known development defaults or a local SQLite file.
-- Optional staff email requires `EMAIL_HOST_USER=shoratinnovations@gmail.com`, `DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com`, and a Gmail App Password in `EMAIL_HOST_PASSWORD`.
-- The standalone `backend/create_superuser.py` script no longer contains a hard-coded email/password; it requires `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` environment variables.
+## Deployment and review notes
 
-## Review recommendation
+Use [`DEPLOYMENT_HOSTINGER.md`](DEPLOYMENT_HOSTINGER.md). Back up PostgreSQL, inspect `migrate --plan`, and apply migrations only during a reviewed deployment window. The current workspace's tests use an isolated test database; no production records were modified.
 
-Review this branch and run a staging workflow covering admin registration with no course/batch, later assignment, franchise isolation, batch CRUD, staff creation/login, optional SMTP delivery from the Shorat Innovations mailbox, and daily/monthly attendance before merging or deploying.
+The Hostinger VPS guide is ready for review, but no plan or domains have been selected. A real staging inbox verification still requires a staging backend with the App Password configured and a controlled recipient mailbox. Do not describe the email as delivered based on CI or API status alone.

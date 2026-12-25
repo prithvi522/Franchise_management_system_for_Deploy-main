@@ -31,7 +31,7 @@ const credentialsEmailFailureMessages = {
   staff_login_unavailable: "This email already belongs to a login account, so a second set of credentials was not sent.",
   smtp_not_configured: "SMTP is not configured. Set EMAIL_HOST_PASSWORD to a Google App Password in the backend environment.",
   smtp_authentication_failed: "Gmail SMTP authentication failed. Verify EMAIL_HOST_USER and its Google App Password.",
-  smtp_connection_timeout: "The SMTP connection timed out. Render Free web services block outbound SMTP; Gmail SMTP requires a paid service plan.",
+  smtp_connection_timeout: "The SMTP connection timed out. Check the backend host's outbound port 587 access and retry.",
   smtp_connection_failed: "The backend could not connect to Gmail SMTP. Check the SMTP host, port, and network access.",
   smtp_sender_rejected: "Gmail rejected the sender. Confirm EMAIL_HOST_USER and DEFAULT_FROM_EMAIL are shoratinnovations@gmail.com.",
   smtp_sender_configuration_error: "Set EMAIL_HOST_USER and DEFAULT_FROM_EMAIL to shoratinnovations@gmail.com.",
@@ -400,6 +400,21 @@ const StaffManagement = () => {
     setStaffList((prev) => prev.filter((s) => s.id !== staff.id));
   };
 
+  const handleResendCredentials = async (staff) => {
+    try {
+      const res = await api.post(`staff/${staff.id}/resend-credentials/`);
+      setStaffList((prev) => prev.map((item) => item.id === staff.id ? res.data : item));
+      if (res.data.credentials_email_status === "sent") {
+        setEmailNotice("Staff account password was reset and credentials email accepted by the mail server.");
+      } else {
+        const reason = credentialsEmailFailureMessages[res.data.credentials_email_error_code] || "Check backend logs for the safe failure category.";
+        setEmailNotice(`Staff account remains available, but the credentials email failed. ${reason}`);
+      }
+    } catch (error) {
+      setEmailNotice(getSafeStaffRequestError(error));
+    }
+  };
+
   const filteredStaff = staffList.filter((staff) => {
     const matchesStatus = statusFilter === "All" || staff.status === statusFilter;
     const matchesSearch = staff.name.toLowerCase().includes(search.toLowerCase());
@@ -471,6 +486,11 @@ const StaffManagement = () => {
                     <Button size="sm" variant="outline" onClick={() => { setEditingStaff(staff); setDialogOpen(true); }}>
                       Edit
                     </Button>
+                    {staff.login_account_created && staff.credentials_email_status === "failed" && (
+                      <Button size="sm" variant="outline" onClick={() => handleResendCredentials(staff)}>
+                        Resend credentials
+                      </Button>
+                    )}
                     <Button size="sm" variant="destructive" onClick={() => handleDeleteStaff(staff)}>
                       Delete
                     </Button>

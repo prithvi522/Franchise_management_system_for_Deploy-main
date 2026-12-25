@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Link } from "react-router-dom";
 
 export const LoginForm = ({ onLogin }) => {
   const [email, setEmail] = useState("");
@@ -72,6 +73,7 @@ export const LoginForm = ({ onLogin }) => {
           role: data.role || role,
           branch: data.branch || "",
           token: data.access,
+          passwordChangeRequired: Boolean(data.password_change_required),
         });
       } else {
         toast({
@@ -171,6 +173,9 @@ export const LoginForm = ({ onLogin }) => {
               {isLoading ? "Signing in..." : "Sign In"}
             </Button>
           </form>
+          <div className="mt-4 text-center text-sm">
+            <Link className="text-red-700 underline" to="/forgot-password">Forgot your password?</Link>
+          </div>
         </CardContent>
       </Card>
     </div>

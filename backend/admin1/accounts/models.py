@@ -11,6 +11,7 @@ class User(AbstractUser):
     # use email as unique identifier
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="admin")
+    password_change_required = models.BooleanField(default=False)
 
     # ✅ link branch to AddFranchise with cascade delete
     branch = models.ForeignKey(

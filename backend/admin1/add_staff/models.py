@@ -24,6 +24,12 @@ class Staff(models.Model):
     phone = models.CharField(max_length=15)
     salary = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='Active')
+    credentials_email_status = models.CharField(
+        max_length=20,
+        choices=[('not_requested', 'Not requested'), ('sent', 'Sent'), ('failed', 'Failed')],
+        default='not_requested',
+    )
+    credentials_email_error_code = models.CharField(max_length=64, blank=True, null=True)
 
     def __str__(self):
         return f"{self.name} ({self.role})"

@@ -1,12 +1,25 @@
 from django.contrib.auth import authenticate, login
 from django.core.exceptions import ObjectDoesNotExist
-from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-import json
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError
+from django.core.mail import EmailMultiAlternatives
+from django.conf import settings
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+import logging
+from rest_framework.views import APIView
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.response import Response
+from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def _safe_related(instance, relation):
@@ -30,33 +43,32 @@ def _user_franchise_payload(user):
     return {"id": franchise.pk, "name": franchise.name}
 
 
-@csrf_exempt
-def login_view(request):
-    if request.method != "POST":
-        return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
+class LoginRateThrottle(AnonRateThrottle):
+    scope = "login"
 
-    try:
-        data = json.loads(request.body or "{}")
-        email = str(data.get("email", "")).strip().lower()
-        password = data.get("password", "")
-        role = data.get("role")
-    except (TypeError, ValueError):
-        return JsonResponse({"success": False, "error": "Invalid request body"}, status=400)
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
+def login_view(request):
+    email = str(request.data.get("email", "")).strip().lower()
+    password = request.data.get("password", "")
+    role = request.data.get("role")
 
     if not email or not password or not role:
-        return JsonResponse(
+        return Response(
             {"success": False, "error": "Email, password and role are required."},
-            status=400,
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user = authenticate(request, username=email, password=password)
+    user = authenticate(request._request, username=email, password=password)
     if user is None or not user.is_active:
-        return JsonResponse({"success": False, "error": "Invalid credentials"}, status=401)
+        return Response({"success": False, "error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
     if user.role != role:
-        return JsonResponse({"success": False, "error": "Role mismatch"}, status=403)
+        return Response({"success": False, "error": "Role mismatch"}, status=status.HTTP_403_FORBIDDEN)
 
-    login(request, user)
+    login(request._request, user)
     refresh = RefreshToken.for_user(user)
     role_redirects = {
         "admin": "/admin/dashboard",
@@ -64,7 +76,7 @@ def login_view(request):
         "staff": "/staff/dashboard",
     }
 
-    return JsonResponse(
+    return Response(
         {
             "success": True,
             "message": f"Welcome {user.role}!",
@@ -74,14 +86,10 @@ def login_view(request):
             "redirect_url": role_redirects.get(user.role, "/login"),
             "access": str(refresh.access_token),
             "refresh": str(refresh),
-        }
+            "password_change_required": user.password_change_required,
+        },
+        status=status.HTTP_200_OK,
     )
-
-
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework import status
 
 
 @api_view(["POST"])
@@ -97,21 +105,89 @@ def change_password(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    if len(new_password) < 8:
-        return Response(
-            {"error": "New password must contain at least 8 characters."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     if not user.check_password(current_password):
         return Response(
             {"error": "Current password is incorrect"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    try:
+        validate_password(new_password, user=user)
+    except ValidationError as exc:
+        return Response({"error": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
     user.set_password(new_password)
-    user.save(update_fields=["password"])
+    user.password_change_required = False
+    user.save(update_fields=["password", "password_change_required"])
     return Response(
         {"message": "Password updated successfully"},
         status=status.HTTP_200_OK,
     )
+
+
+class PasswordResetRequestAPIView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        user = User.objects.filter(email__iexact=email, is_active=True).first() if email else None
+        if user:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            reset_url = f"{settings.PASSWORD_RESET_URL}?uid={uid}&token={token}"
+            plain = (
+                f"Hello,\n\nUse this link to choose a new password:\n{reset_url}\n\n"
+                "If you did not request a password reset, ignore this email.\n"
+            )
+            html = (
+                '<p>Hello,</p><p>Use this link to choose a new password:</p>'
+                f'<p><a href="{reset_url}">Reset password</a></p>'
+                '<p>If you did not request a password reset, ignore this email.</p>'
+            )
+            try:
+                message = EmailMultiAlternatives(
+                    subject="Reset your Shorat Innovations password",
+                    body=plain,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[user.email],
+                )
+                message.attach_alternative(html, "text/html")
+                message.send(fail_silently=False)
+            except Exception as exc:
+                logger.error(
+                    "Password reset email failed (user_id=%s, exception_type=%s)",
+                    user.pk,
+                    type(exc).__name__,
+                )
+        return Response(
+            {"detail": "If an active account matches that email, password reset instructions have been sent."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmAPIView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
+
+    def post(self, request):
+        uid = request.data.get("uid", "")
+        token = request.data.get("token", "")
+        new_password = request.data.get("new_password", "")
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id, is_active=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            user = None
+        if not user or not default_token_generator.check_token(user, token):
+            return Response({"detail": "This password reset link is invalid or has expired."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(new_password, user=user)
+        except ValidationError as exc:
+            return Response({"new_password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        user.set_password(new_password)
+        user.password_change_required = False
+        user.save(update_fields=["password", "password_change_required"])
+        return Response({"detail": "Password updated. You can now sign in."}, status=status.HTTP_200_OK)

@@ -13,6 +13,9 @@ import { AuthContext } from "./pages/Admin/context/AuthContext";
 import FranchiseLayout from "./pages/Franchise/Layout/FranchiseLayout";
 import StaffLayout from "./pages/Staff/Layout/StaffLayout";
 import AdminLayout from "./pages/Admin/Layout/AdminLayout";
+import RequiredPasswordChange from "./components/auth/RequiredPasswordChange";
+import PasswordResetRequest from "./components/auth/PasswordResetRequest";
+import PasswordResetConfirm from "./components/auth/PasswordResetConfirm";
 
 const queryClient = new QueryClient();
 
@@ -50,6 +53,7 @@ const App = () => {
         role,
         email,
         token,
+        passwordChangeRequired: localStorage.getItem("password_change_required") === "true",
       });
       setIsAuthenticated(true);
     } else {
@@ -70,25 +74,28 @@ const App = () => {
   }, [isAuthenticated, user]);
 
   const handleLoginSuccess = (credentials) => {
-    const { token, role, email } = credentials;
+    const { token, role, email, passwordChangeRequired = false } = credentials;
 
     const userData = {
       name: getRoleDisplayName(role),
       role,
       email,
       token,
+      passwordChangeRequired,
     };
 
     localStorage.setItem("token", token);
     localStorage.setItem("role", role);
     localStorage.setItem("email", email);
+    localStorage.setItem("password_change_required", String(passwordChangeRequired));
     localStorage.setItem("expiry", Date.now() + 1000 * 60 * 60); // 1 hour
 
     setUser(userData);
     setIsAuthenticated(true);
 
     // Redirect based on role
-    if (role === "admin") navigate("/admin/dashboard", { replace: true });
+    if (passwordChangeRequired) navigate("/must-change-password", { replace: true });
+    else if (role === "admin") navigate("/admin/dashboard", { replace: true });
     else if (role === "franchise_head") navigate("/franchise/dashboard", { replace: true });
     else if (role === "staff") navigate("/staff/dashboard", { replace: true });
     else navigate("/login", { replace: true });
@@ -116,6 +123,7 @@ const App = () => {
   // Protect routes by role
   const ProtectedRoute = ({ children, allowedRoles }) => {
     if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
+    if (user.passwordChangeRequired) return <Navigate to="/must-change-password" replace />;
     if (!allowedRoles.includes(user.role)) return <Navigate to="/login" replace />;
     return children;
   };
@@ -129,6 +137,19 @@ const App = () => {
         <Routes>
           {/* Default route */}
           <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/forgot-password" element={<PasswordResetRequest />} />
+          <Route path="/reset-password" element={<PasswordResetConfirm />} />
+          <Route
+            path="/must-change-password"
+            element={isAuthenticated && user?.passwordChangeRequired ? (
+              <RequiredPasswordChange onComplete={() => {
+                const nextUser = { ...user, passwordChangeRequired: false };
+                localStorage.setItem("password_change_required", "false");
+                setUser(nextUser);
+                navigate(user.role === "admin" ? "/admin/dashboard" : user.role === "franchise_head" ? "/franchise/dashboard" : "/staff/dashboard", { replace: true });
+              }} />
+            ) : <Navigate to="/login" replace />}
+          />
 
           {/* Login route */}
           <Route

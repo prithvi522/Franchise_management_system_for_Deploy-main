@@ -1,11 +1,15 @@
 from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction
 from rest_framework import generics, status
+from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Staff
 from .serializers import StaffSerializer
+from .email_service import StaffCredentialsEmailError, send_staff_credentials_email
+from django.utils.crypto import get_random_string
 from admin1.add_franchise.models import AddFranchise
 from admin1.add_franchise.serializers import FranchiseSerializer
 
@@ -127,3 +131,45 @@ class StaffRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
             {"detail": f"Staff '{staff_name}' and linked login account deleted."},
             status=status.HTTP_200_OK,
         )
+
+
+class StaffResendCredentialsAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        if not _is_admin(request.user):
+            raise PermissionDenied("Only administrators can resend staff login credentials.")
+        try:
+            staff = Staff.objects.select_related("user", "franchise").get(pk=id)
+        except Staff.DoesNotExist:
+            return Response({"detail": "Staff record not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not staff.user_id:
+            return Response(
+                {"detail": "This staff profile has no separate login account."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        initial_password = get_random_string(
+            22,
+            allowed_chars="abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%",
+        )
+        try:
+            with transaction.atomic():
+                staff.user.set_password(initial_password)
+                staff.user.password_change_required = True
+                staff.user.save(update_fields=["password", "password_change_required"])
+                send_staff_credentials_email(staff, initial_password)
+                staff.credentials_email_status = "sent"
+                staff.credentials_email_error_code = None
+                staff.save(update_fields=["credentials_email_status", "credentials_email_error_code"])
+        except StaffCredentialsEmailError as exc:
+            staff.refresh_from_db()
+            staff.credentials_email_status = "failed"
+            staff.credentials_email_error_code = exc.code
+            staff.save(update_fields=["credentials_email_status", "credentials_email_error_code"])
+        except Exception:
+            staff.refresh_from_db()
+            staff.credentials_email_status = "failed"
+            staff.credentials_email_error_code = "smtp_delivery_failed"
+            staff.save(update_fields=["credentials_email_status", "credentials_email_error_code"])
+        return Response(StaffSerializer(staff, context={"request": request}).data)

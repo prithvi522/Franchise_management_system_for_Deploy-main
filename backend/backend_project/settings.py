@@ -6,6 +6,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 # BASE
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 load_dotenv(BASE_DIR.parent / ".env")
 
 
@@ -21,30 +22,21 @@ if not SECRET_KEY:
     else:
         raise ImproperlyConfigured("SECRET_KEY must be set in production.")
 
-# ALLOWED HOSTS and CSRF trusted origins (include exact frontend origin)
-ALLOWED_HOSTS = _csv_env("ALLOWED_HOSTS") or [
-    "localhost",
-    "127.0.0.1",
-    "franchise-management-system-for-deploy-1.onrender.com",   # backend on Render
+# Hostnames and browser origins are deployment-specific, so production must provide them.
+if DEBUG:
+    ALLOWED_HOSTS = _csv_env("ALLOWED_HOSTS") or ["localhost", "127.0.0.1"]
+else:
+    ALLOWED_HOSTS = _csv_env("ALLOWED_HOSTS")
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured("ALLOWED_HOSTS must list the production backend hostname.")
 
-    "franchise-management-system-for-deploy1.onrender.com",    # frontend host (without https prefix)
-    ".onrender.com",
-    "franchise.shoratinnovations.com",
-
-]
-render_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME")
-if render_hostname and render_hostname not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(render_hostname)
-
-CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://franchise-management-system-for-deploy-1.onrender.com",
-    "https://franchise-management-system-for-deploy1.onrender.com",
-    "https://franchise-management-system-for-deploy-6d5f.onrender.com",
-    "https://franchise.shoratinnovations.com",
-    *_csv_env("CSRF_TRUSTED_ORIGINS"),
-]))
+CSRF_TRUSTED_ORIGINS = _csv_env("CSRF_TRUSTED_ORIGINS")
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        *CSRF_TRUSTED_ORIGINS,
+    ]))
 
 # ── Apps ─────────────────────────────────────────────────────────
 INSTALLED_APPS = [
@@ -81,6 +73,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "admin1.accounts.middleware.RequireInitialPasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -111,7 +104,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if not DATABASE_URL:
     if not DEBUG:
         raise ImproperlyConfigured(
-            "DATABASE_URL must be configured in production. Set it to the Render PostgreSQL connection string."
+            "DATABASE_URL must be configured in production with the PostgreSQL connection string."
         )
     DATABASES = {
         "default": {
@@ -178,22 +171,25 @@ USE_TZ = True
 # ── Static / Media via WhiteNoise ────────────────────────────────
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", str(BASE_DIR / "media")))
 
 # ── CORS ─────────────────────────────────────────────────────────
 # Add exact origins (include https://) — frontend origin is critical and must match browser origin
-CORS_ALLOWED_ORIGINS = list(dict.fromkeys([
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://franchise-management-system-for-deploy1.onrender.com",   # frontend (exact)
-    "https://franchise-management-system-for-deploy-1.onrender.com",  # backend origin (if needed)
-    "https://franchise-management-system-for-deploy-6d5f.onrender.com",
-    "https://franchise.shoratinnovations.com",
-    *_csv_env("CORS_ALLOWED_ORIGINS"),
-]))
+CORS_ALLOWED_ORIGINS = _csv_env("CORS_ALLOWED_ORIGINS")
+if DEBUG:
+    CORS_ALLOWED_ORIGINS = list(dict.fromkeys([
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        *CORS_ALLOWED_ORIGINS,
+    ]))
+elif not CORS_ALLOWED_ORIGINS:
+    raise ImproperlyConfigured("CORS_ALLOWED_ORIGINS must list the production frontend origin.")
 
 if DEBUG:
     # Vite can advance to another port when its default is occupied.
@@ -238,6 +234,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "10/minute",
+        "login": "10/minute",
+        "user": "120/minute",
+        "password_reset": "5/hour",
+    },
 }
 
 SIMPLE_JWT = {
@@ -257,18 +259,26 @@ EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
-EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "20"))
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "30"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "shoratinnovations@gmail.com").strip()
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip().replace(" ", "")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "shoratinnovations@gmail.com").strip()
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled.")
 
-# ── Security behind Render proxy ─────────────────────────────────
+# ── Security behind a TLS-terminating reverse proxy ───────────────
+SERVER_EMAIL = os.getenv("SERVER_EMAIL", "shoratinnovations@gmail.com").strip()
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", f"{FRONTEND_URL}/reset-password")
+SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "shoratinnovations@gmail.com").strip()
+
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = 60
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() == "true"
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = "DENY"

@@ -19,8 +19,10 @@ from admin1.notifications.models import Notification
 
 import re
 import smtplib
+import logging
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 # -------------------- Password validation --------------------
@@ -99,7 +101,7 @@ class FranchiseViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         self._require_admin()
         email = self.request.data.get("email", "").strip()
-        password = self.request.data.get("password", "").strip() or "123456"
+        password = self.request.data.get("password", "").strip()
 
         # Credentials must be explicitly supplied; never fall back to a shared default.
         if not password:
@@ -150,7 +152,6 @@ class FranchiseViewSet(viewsets.ModelViewSet):
             with transaction.atomic():
                 # Delete related students
                 deleted_students = Student.objects.filter(franchise=instance.name).delete()
-                print(f"Deleted {deleted_students[0]} students linked to franchise {instance.name}")
 
                 # Delete staff login users first so no orphan accounts remain.
                 staff_members = list(instance.staff.select_related("user").all())
@@ -160,11 +161,9 @@ class FranchiseViewSet(viewsets.ModelViewSet):
                         staff_member.user.delete()
                     else:
                         staff_member.delete()
-                print(f"Deleted {deleted_staff_count} staff linked to franchise {instance.name}")
 
                 # Delete related batches
                 deleted_batches = Batch.objects.filter(franchise=instance.name).delete()
-                print(f"Deleted {deleted_batches[0]} batches linked to franchise {instance.name}")
 
                 # Handle other FK references dynamically
                 for model in apps.get_models():
@@ -179,23 +178,23 @@ class FranchiseViewSet(viewsets.ModelViewSet):
                             if qs.exists():
                                 if field.null:
                                     updated_count = qs.update(**{field.name: None})
-                                    print(f"Nullified {updated_count} {model.__name__}")
                                 else:
                                     deleted_count, _ = qs.delete()
-                                    print(f"Deleted {deleted_count} {model.__name__}")
 
                 # Delete user
                 if instance.user:
-                    print(f"Deleting user account {instance.user.email}")
                     instance.user.delete()
 
                 # Delete franchise
                 instance.delete()
-                print(f"Franchise {instance.name} deleted successfully")
 
         except Exception as e:
-            print(f"Error deleting franchise: {e}")
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.error(
+                "Franchise deletion failed (franchise_id=%s, exception_type=%s)",
+                instance.pk,
+                type(e).__name__,
+            )
+            return Response({"error": "Franchise could not be deleted."}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(
             {"detail": "Franchise and related data deleted successfully."},
@@ -205,7 +204,10 @@ class FranchiseViewSet(viewsets.ModelViewSet):
 
 # -------------------- Dashboard stats API --------------------
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def dashboard_stats(request):
+    if getattr(request.user, "role", None) != "admin" and not request.user.is_superuser:
+        raise PermissionDenied("Only administrators can view global franchise statistics.")
     data = {
         "total_franchises": AddFranchise.objects.count(),
         "active_franchises": AddFranchise.objects.filter(status="active").count(),

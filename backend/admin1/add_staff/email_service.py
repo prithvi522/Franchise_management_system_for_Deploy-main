@@ -2,9 +2,10 @@ import logging
 import smtplib
 import socket
 import ssl
+from html import escape
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 
 logger = logging.getLogger(__name__)
 
@@ -62,26 +63,46 @@ def send_staff_credentials_email(staff, initial_password):
     ):
         _raise_delivery_error(staff, "smtp_sender_configuration_error")
 
+    login_email = staff.user.email if staff.user_id else staff.email
+    franchise_name = staff.franchise.name if staff.franchise else "Unassigned"
+    role_name = staff.user.get_role_display() if staff.user_id else staff.role
+    login_url = getattr(settings, "FRONTEND_URL", "http://localhost:5173").rstrip("/")
     message = (
         f"Hello {staff.name},\n\n"
         "Your Shorat Innovations staff account has been created.\n\n"
-        f"Login email: {staff.user.email}\n"
+        f"Login email: {login_email}\n"
         f"Initial password: {initial_password}\n"
-        f"Role: {staff.user.get_role_display()}\n"
-        f"Franchise: {staff.franchise.name if staff.franchise else 'Unassigned'}\n\n"
-        "Sign in to the Franchise Management System login page with your login email "
-        "and initial password. Change the initial password after signing in.\n\n"
-        "If you did not expect this account, contact your administrator.\n"
+        f"Role: {role_name}\n"
+        f"Franchise: {franchise_name}\n\n"
+        f"Sign in at {login_url} with your login email and initial password. "
+        "Change the initial password immediately after signing in.\n\n"
+        f"For help, contact {settings.SUPPORT_EMAIL}.\n"
     )
+    html_message = f"""<!doctype html>
+<html><body style="margin:0;background:#f4f6f8;font-family:Arial,sans-serif;color:#243247">
+<main style="max-width:600px;margin:24px auto;padding:28px;background:#fff;border:1px solid #e2e8f0;border-radius:10px">
+<h1 style="font-size:22px">Your Shorat Innovations staff account</h1>
+<p>Hello {escape(staff.name)},</p>
+<p>Your staff account has been created. Use these details to sign in:</p>
+<table style="border-collapse:collapse;width:100%">
+<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0"><b>Login email</b></td><td style="padding:8px;border-bottom:1px solid #e2e8f0">{escape(login_email)}</td></tr>
+<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0"><b>Initial password</b></td><td style="padding:8px;border-bottom:1px solid #e2e8f0">{escape(initial_password)}</td></tr>
+<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0"><b>Role</b></td><td style="padding:8px;border-bottom:1px solid #e2e8f0">{escape(role_name)}</td></tr>
+<tr><td style="padding:8px"><b>Franchise</b></td><td style="padding:8px">{escape(franchise_name)}</td></tr>
+</table>
+<p style="margin-top:20px"><a href="{escape(login_url, quote=True)}" style="display:inline-block;padding:12px 18px;background:#d71920;color:#fff;text-decoration:none;border-radius:6px">Sign in</a></p>
+<p>Change the initial password immediately after signing in. For help, contact <a href="mailto:{escape(settings.SUPPORT_EMAIL, quote=True)}">{escape(settings.SUPPORT_EMAIL)}</a>.</p>
+</main></body></html>"""
 
     try:
-        sent = send_mail(
+        email = EmailMultiAlternatives(
             subject="Your Shorat Innovations Staff Login Credentials",
-            message=message,
+            body=message,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[staff.user.email],
-            fail_silently=False,
+            to=[login_email],
         )
+        email.attach_alternative(html_message, "text/html")
+        sent = email.send(fail_silently=False)
     except smtplib.SMTPAuthenticationError as exc:
         _raise_delivery_error(staff, "smtp_authentication_failed", exc)
     except smtplib.SMTPRecipientsRefused as exc:

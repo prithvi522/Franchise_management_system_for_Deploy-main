@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from django.db import transaction
 from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Count, Q
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -37,7 +36,7 @@ def _get_user_franchise(user):
 def _requested_month(request):
     raw_month = request.query_params.get("month")
     if not raw_month:
-        return datetime.now().month
+        return timezone.localdate().month
     try:
         month = int(raw_month)
     except (TypeError, ValueError):
@@ -45,6 +44,19 @@ def _requested_month(request):
     if not 1 <= month <= 12:
         raise ValidationError({"month": "Month must be between 1 and 12."})
     return month
+
+
+def _requested_year(request):
+    raw_year = request.query_params.get("year")
+    if not raw_year:
+        return timezone.localdate().year
+    try:
+        year = int(raw_year)
+    except (TypeError, ValueError):
+        raise ValidationError({"year": "Year must be a four-digit integer."})
+    if not 2000 <= year <= 2100:
+        raise ValidationError({"year": "Year must be between 2000 and 2100."})
+    return year
 
 
 class StaffAttendanceViewSet(viewsets.ModelViewSet):
@@ -246,8 +258,9 @@ class StudentAttendanceViewSet(viewsets.ModelViewSet):
 @permission_classes([IsAuthenticated])
 def monthly_summary(request):
     month = _requested_month(request)
+    year = _requested_year(request)
     user = request.user
-    records = StaffAttendance.objects.filter(date__month=month)
+    records = StaffAttendance.objects.filter(date__month=month, date__year=year)
 
     if _is_admin(user):
         branch = request.query_params.get("branch")
@@ -278,8 +291,9 @@ def monthly_summary(request):
 @permission_classes([IsAuthenticated])
 def student_monthly_summary(request):
     month = _requested_month(request)
+    year = _requested_year(request)
     user = request.user
-    records = StudentAttendance.objects.filter(date__month=month)
+    records = StudentAttendance.objects.filter(date__month=month, date__year=year)
 
     if _is_admin(user):
         branch = request.query_params.get("branch")

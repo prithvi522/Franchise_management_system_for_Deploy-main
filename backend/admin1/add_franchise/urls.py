@@ -33,9 +33,9 @@ router = DefaultRouter()
 router.register(r'', FranchiseViewSet, basename='franchise')
 
 urlpatterns = [
-    path('', include(router.urls)),                                   # /api/franchise/
     path('dashboard-stats/', dashboard_stats),                        # /api/franchise/dashboard-stats/
     path('my-franchise/', my_franchise, name='my-franchise'),         # /api/franchise/my-franchise/
     path('delete/<str:name>/', 
          FranchiseViewSet.as_view({'delete': 'destroy_by_name'})),    # /api/franchise/delete/<name>/
+    path('', include(router.urls)),                                   # /api/franchise/
 ]

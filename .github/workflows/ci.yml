@@ -28,8 +28,14 @@ jobs:
         run: pip install -r requirements.txt
       - name: Django system checks
         run: python manage.py check
+      - name: Check migration files
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply migrations to CI database
+        run: python manage.py migrate --noinput
+      - name: Check database migration state
+        run: python manage.py migrate --check
       - name: Backend tests
-        run: python manage.py test admin1.add_staff.tests Franchise.add_student.tests
+        run: python manage.py test admin1.accounts.tests admin1.add_franchise.tests admin1.add_staff.tests Franchise.add_student.tests admin1.add_batch.tests admin1.add_course.tests admin1.add_event.tests admin1.notifications.tests admin1.profiles.tests admin1.attendance.tests
 
   frontend:
     runs-on: ubuntu-latest

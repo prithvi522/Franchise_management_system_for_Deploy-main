@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import FranchiseListAPIView, StaffListCreateAPIView, StaffRetrieveUpdateDestroyAPIView
+from .views import FranchiseListAPIView, StaffListCreateAPIView, StaffRetrieveUpdateDestroyAPIView, StaffResendCredentialsAPIView
 
 urlpatterns = [
     # Franchise dropdown
@@ -10,4 +10,5 @@ urlpatterns = [
 
     # Staff retrieve, update & delete (by ID)
     path('<int:id>/', StaffRetrieveUpdateDestroyAPIView.as_view(), name='staff-detail'),
+    path('<int:id>/resend-credentials/', StaffResendCredentialsAPIView.as_view(), name='staff-resend-credentials'),
 ]
