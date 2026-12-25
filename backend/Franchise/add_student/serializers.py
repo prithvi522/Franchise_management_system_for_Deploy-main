@@ -5,6 +5,8 @@ from admin1.add_course.models import Course
 from admin1.add_franchise.models import AddFranchise
 import re
 
+UNSET = object()
+
 
 def get_user_franchise(user):
     """Resolve the franchise associated with an admin-side user profile."""
@@ -88,10 +90,10 @@ class StudentSerializer(serializers.ModelSerializer):
         return batch
 
     def create(self, validated_data):
-        franchise_id = validated_data.pop("franchise_id", serializers.empty)
+        franchise_id = validated_data.pop("franchise_id", UNSET)
         user = self.context["request"].user
 
-        if franchise_id is not serializers.empty:
+        if franchise_id is not UNSET:
             validated_data["franchise"] = self._resolve_franchise_value(franchise_id, user)
         elif getattr(user, "role", None) != "admin" and not user.is_superuser:
             validated_data["franchise"] = self._resolve_franchise_value(None, user)
