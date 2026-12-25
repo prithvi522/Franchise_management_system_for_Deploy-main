@@ -1021,14 +1021,22 @@ function FranchiseManagement() {
   // ------------------ Add or Update franchise ------------------
   const handleSave = async () => {
     if (!name || !email || !location || !startDate || !status) {
-      alert("Please fill all fields");
+      alert("Please fill all required fields");
+      return;
+    }
+    if (!selectedFranchise && !password) {
+      alert("Set an initial password for the new franchise account.");
+      return;
+    }
+    if (password && (password.length < 8 || password.includes(" ") || (/[A-Za-z]/.test(password) && !/^[A-Z]/.test(password)))) {
+      alert("Password must be at least 8 characters, contain no spaces, and start with an uppercase letter when it contains letters.");
       return;
     }
 
     const payload = {
       name,
       email: email.toLowerCase(),
-      password: password || "123456",
+      password,
       location,
       start_date: startDate,
       status,
@@ -1088,7 +1096,7 @@ function FranchiseManagement() {
       setStatus("active");
       setSelectedFranchise(null);
 
-      alert(selectedFranchise ? "Franchise updated!" : `Franchise added! Default password: ${password || "123456"}`);
+      alert(selectedFranchise ? "Franchise updated!" : "Franchise added successfully. Share the initial password securely.");
     } catch (err) {
       console.error("Error saving franchise:", err);
       alert("Failed to save franchise. Check console for details.");
@@ -1226,7 +1234,9 @@ function FranchiseManagement() {
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={selectedFranchise ? "Leave blank to keep current" : "Default: 123456"}
+                  placeholder={selectedFranchise ? "Leave blank to keep current" : "At least 8 characters; first letter uppercase"}
+                  minLength={8}
+                  required={!selectedFranchise}
                   className="pr-10"
                 />
                 <span
