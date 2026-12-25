@@ -5,6 +5,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import Staff
+from admin1.add_franchise.models import AddFranchise
 
 User = get_user_model()
 
@@ -31,6 +32,10 @@ def send_staff_welcome_email(email, staff_name, password):
 
 class StaffSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email")
+    franchise = serializers.PrimaryKeyRelatedField(
+        queryset=AddFranchise.objects.all(),
+        required=False,
+    )
     franchise_name = serializers.CharField(source="franchise.name", read_only=True)
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
 
