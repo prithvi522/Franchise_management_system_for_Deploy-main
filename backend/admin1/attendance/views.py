@@ -94,9 +94,7 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
                 if not is_admin and staff_member.franchise_id != franchise.pk:
                     raise PermissionDenied("You cannot record attendance for staff from another franchise.")
 
-                branch_name = staff_member.franchise.name if not is_admin else (
-                    record.get("branch") or staff_member.franchise.name
-                )
+                branch_name = staff_member.franchise.name
                 obj, _created = StaffAttendance.objects.update_or_create(
                     staff=staff_member,
                     date=date,
@@ -110,6 +108,18 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
                 results.append(self.get_serializer(obj).data)
 
         return Response(results, status=status.HTTP_200_OK)
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Staff attendance records are read-only for staff accounts.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Staff attendance records are read-only for staff accounts.")
+        instance.delete()
 
 
 class StudentAttendanceViewSet(viewsets.ModelViewSet):
