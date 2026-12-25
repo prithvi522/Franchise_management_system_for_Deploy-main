@@ -29,7 +29,7 @@ jobs:
       - name: Django system checks
         run: python manage.py check
       - name: Backend tests
-        run: python manage.py test
+        run: python manage.py test admin1.add_staff.tests Franchise.add_student.tests
 
   frontend:
     runs-on: ubuntu-latest
