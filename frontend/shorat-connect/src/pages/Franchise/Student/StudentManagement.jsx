@@ -78,8 +78,8 @@ function StudentDialog({ onSave, courses, batches, student }) {
 
     const totalFees = Number(form.total_fees || 0);
     const feesPaid = Number(form.fees_paid || 0);
-    if (!Number.isFinite(totalFees) || !Number.isFinite(feesPaid) || totalFees < 0 || feesPaid < 0) {
-      setError("Fee amounts must be valid non-negative numbers.");
+    if (!Number.isFinite(totalFees) || !Number.isFinite(feesPaid) || totalFees < 0 || feesPaid < 0 || feesPaid > totalFees) {
+      setError("Fees must be non-negative, and fees paid cannot exceed total fees.");
       return;
     }
 
