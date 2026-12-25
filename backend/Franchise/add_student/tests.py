@@ -1,3 +1,58 @@
+from django.contrib.auth import get_user_model
 from django.test import TestCase
+from rest_framework.test import APIClient
 
-# Create your tests here.
+from admin1.add_course.models import Course
+from .models import Student
+
+
+User = get_user_model()
+
+
+class StudentRegistrationTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="admin",
+            email="admin@example.com",
+            password="Test-password-123",
+            role="admin",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+
+    def test_admin_can_create_student_without_course_or_batch(self):
+        response = self.client.post(
+            "/api/students/",
+            {
+                "name": "Aarav Patil",
+                "email": "aarav@example.com",
+                "phone": "9876543210",
+                "fees_paid": "0",
+                "total_fees": "0",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        student = Student.objects.get(email="aarav@example.com")
+        self.assertIsNone(student.course_id)
+        self.assertIsNone(student.batch_id)
+        self.assertIsNone(student.franchise)
+
+    def test_admin_can_assign_course_after_student_creation(self):
+        student = Student.objects.create(
+            name="Mira Shah",
+            email="mira@example.com",
+            phone="9876543211",
+        )
+        course = Course.objects.create(name="Python Development", duration="6 months")
+
+        response = self.client.patch(
+            f"/api/students/{student.pk}/",
+            {"course": course.pk},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        student.refresh_from_db()
+        self.assertEqual(student.course_id, course.pk)
