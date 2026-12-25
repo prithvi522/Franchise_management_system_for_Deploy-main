@@ -5,7 +5,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from .models import Staff
-from .email_service import send_staff_credentials_email
+from .email_service import StaffCredentialsEmailError, send_staff_credentials_email
 from admin1.add_franchise.models import AddFranchise
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,7 @@ class StaffSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
     send_credentials = serializers.BooleanField(write_only=True, required=False, default=False)
     credentials_email_status = serializers.SerializerMethodField()
+    credentials_email_error_code = serializers.SerializerMethodField()
     login_email = serializers.SerializerMethodField()
     login_account_created = serializers.SerializerMethodField()
 
@@ -45,14 +46,25 @@ class StaffSerializer(serializers.ModelSerializer):
             "password",
             "send_credentials",
             "credentials_email_status",
+            "credentials_email_error_code",
             "login_email",
             "login_account_created",
         ]
-        read_only_fields = ["id", "franchise_name", "credentials_email_status"]
+        read_only_fields = [
+            "id",
+            "franchise_name",
+            "credentials_email_status",
+            "credentials_email_error_code",
+            "login_email",
+            "login_account_created",
+        ]
 
     def get_credentials_email_status(self, obj):
         # This is set only on the response object immediately after creation.
         return getattr(obj, "_credentials_email_status", "not_requested")
+
+    def get_credentials_email_error_code(self, obj):
+        return getattr(obj, "_credentials_email_error_code", None)
 
     def get_login_email(self, obj):
         return obj.user.email if obj.user_id else None
@@ -122,7 +134,8 @@ class StaffSerializer(serializers.ModelSerializer):
             staff = Staff.objects.create(user=user, email=email, **validated_data)
 
         if not user:
-            staff._credentials_email_status = "no_login" if send_credentials else "not_requested"
+            staff._credentials_email_status = "failed" if send_credentials else "not_requested"
+            staff._credentials_email_error_code = "staff_login_unavailable" if send_credentials else None
             return staff
 
         if not send_credentials:
@@ -132,12 +145,18 @@ class StaffSerializer(serializers.ModelSerializer):
         try:
             send_staff_credentials_email(staff, password)
             staff._credentials_email_status = "sent"
-        except Exception:
-            logger.exception(
-                "Staff account created but credentials email failed (staff_id=%s).",
+            staff._credentials_email_error_code = None
+        except StaffCredentialsEmailError as exc:
+            staff._credentials_email_status = "failed"
+            staff._credentials_email_error_code = exc.code
+        except Exception as exc:
+            logger.error(
+                "Unexpected staff credentials email failure (staff_id=%s, exception_type=%s)",
                 staff.pk,
+                type(exc).__name__,
             )
             staff._credentials_email_status = "failed"
+            staff._credentials_email_error_code = "smtp_delivery_failed"
 
         return staff
 

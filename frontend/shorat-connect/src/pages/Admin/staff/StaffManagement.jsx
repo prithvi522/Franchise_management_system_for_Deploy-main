@@ -27,6 +27,38 @@ import {
 import { getApi } from "@/utils/api";
 import { Eye, EyeOff } from "lucide-react";
 
+const credentialsEmailFailureMessages = {
+  staff_login_unavailable: "This email already belongs to a login account, so a second set of credentials was not sent.",
+  smtp_not_configured: "SMTP is not configured. Set EMAIL_HOST_PASSWORD to a Google App Password in the backend environment.",
+  smtp_authentication_failed: "Gmail SMTP authentication failed. Verify EMAIL_HOST_USER and its Google App Password.",
+  smtp_connection_timeout: "The SMTP connection timed out. Render Free web services block outbound SMTP; Gmail SMTP requires a paid service plan.",
+  smtp_connection_failed: "The backend could not connect to Gmail SMTP. Check the SMTP host, port, and network access.",
+  smtp_sender_rejected: "Gmail rejected the sender. Confirm EMAIL_HOST_USER and DEFAULT_FROM_EMAIL are shoratinnovations@gmail.com.",
+  smtp_sender_configuration_error: "Set EMAIL_HOST_USER and DEFAULT_FROM_EMAIL to shoratinnovations@gmail.com.",
+  smtp_recipient_rejected: "Gmail rejected the staff recipient address. Verify the staff email and try again.",
+  smtp_tls_configuration_error: "Gmail SMTP requires port 587 with TLS enabled and SSL disabled.",
+  smtp_backend_rejected_message: "The SMTP backend did not accept the message.",
+  smtp_delivery_failed: "Check the backend logs for the SMTP failure category and try again.",
+};
+
+const getSafeStaffRequestError = (error) => {
+  const data = error.response?.data;
+  const allowedFields = new Set(["name", "email", "phone", "salary", "franchise", "status", "password", "send_credentials"]);
+  const messages = [];
+
+  if (typeof data?.detail === "string") messages.push(data.detail);
+  if (data && typeof data === "object") {
+    Object.entries(data).forEach(([field, value]) => {
+      if (allowedFields.has(field)) {
+        const text = Array.isArray(value) ? value.join(" ") : typeof value === "string" ? value : "";
+        if (text) messages.push(`${field}: ${text}`);
+      }
+    });
+  }
+
+  return messages.join("\n") || "Staff could not be saved. Check the required fields and backend connection.";
+};
+
 // ===================== Staff Dialog =====================
 const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchisesLoading, franchiseError }) => {
   const [formData, setFormData] = useState({
@@ -159,10 +191,8 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
 
       onClose();
     } catch (error) {
-      console.error("Error submitting staff:", error);
-      if (error.response) {
-        alert("Backend error:\n" + JSON.stringify(error.response.data, null, 2));
-      }
+      console.error("Staff request failed with HTTP status:", error.response?.status || "network error");
+      alert(getSafeStaffRequestError(error));
     }
   };
 
@@ -347,7 +377,8 @@ const StaffManagement = () => {
     } else if (staffData.send_credentials && res.data.credentials_email_status === "sent") {
       setEmailNotice("Staff account created and login credentials emailed successfully.");
     } else if (staffData.send_credentials && res.data.credentials_email_status === "failed") {
-      setEmailNotice("Staff account was created, but the email could not be sent. Check the SMTP environment settings and resend the credentials securely.");
+      const reason = credentialsEmailFailureMessages[res.data.credentials_email_error_code] || "Check the backend logs for the SMTP failure category and try again.";
+      setEmailNotice(`Staff created, but the credentials email failed. ${reason}`);
     } else {
       setEmailNotice("Staff account created. No credentials email was requested.");
     }

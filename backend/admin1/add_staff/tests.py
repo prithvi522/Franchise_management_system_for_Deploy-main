@@ -1,3 +1,7 @@
+import smtplib
+import socket
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -12,9 +16,15 @@ User = get_user_model()
 
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    EMAIL_HOST="smtp.gmail.com",
+    EMAIL_PORT=587,
+    EMAIL_USE_TLS=True,
+    EMAIL_USE_SSL=False,
+    EMAIL_TIMEOUT=20,
     EMAIL_HOST_USER="shoratinnovations@gmail.com",
     EMAIL_HOST_PASSWORD="test-gmail-app-password",
     DEFAULT_FROM_EMAIL="shoratinnovations@gmail.com",
+    STAFF_CREDENTIALS_EMAIL_TEST_MODE=True,
 )
 class StaffCredentialsEmailTests(TestCase):
     def setUp(self):
@@ -47,41 +57,166 @@ class StaffCredentialsEmailTests(TestCase):
         payload.update(overrides)
         return payload
 
-    def test_staff_creation_does_not_send_email_by_default(self):
+    def create_staff_with_email(self):
+        return self.client.post(
+            "/api/staff/",
+            self.staff_payload(send_credentials=True),
+            format="json",
+        )
+
+    def test_staff_creation_without_checkbox_does_not_send_email(self):
         response = self.client.post("/api/staff/", self.staff_payload(), format="json")
 
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["credentials_email_status"], "not_requested")
+        self.assertIsNone(response.data["credentials_email_error_code"])
         self.assertEqual(len(mail.outbox), 0)
         self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
 
-    def test_admin_can_optionally_email_staff_credentials(self):
-        response = self.client.post(
-            "/api/staff/",
-            self.staff_payload(send_credentials=True),
-            format="json",
-        )
+    def test_checked_checkbox_sends_and_reports_accepted_delivery(self):
+        response = self.create_staff_with_email()
 
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["credentials_email_status"], "sent")
+        self.assertIsNone(response.data["credentials_email_error_code"])
         self.assertEqual(len(mail.outbox), 1)
-        message = mail.outbox[0]
-        self.assertEqual(message.from_email, "shoratinnovations@gmail.com")
-        self.assertEqual(message.to, ["anita.staff@example.com"])
-        self.assertIn("Initial password: Temporary-12345", message.body)
-        self.assertIn("Role: Staff", message.body)
+        self.assertEqual(
+            mail.outbox[0].subject,
+            "Your Shorat Innovations Staff Login Credentials",
+        )
 
-    @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
-        EMAIL_HOST_PASSWORD="",
+    def test_credentials_email_uses_required_sender(self):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(mail.outbox[0].from_email, "shoratinnovations@gmail.com")
+
+    def test_credentials_email_uses_staff_recipient(self):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(mail.outbox[0].to, ["anita.staff@example.com"])
+
+    def test_credentials_email_contains_role_franchise_and_login_instructions(self):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        body = mail.outbox[0].body
+        self.assertIn("Hello Anita Deshmukh", body)
+        self.assertIn("Login email: anita.staff@example.com", body)
+        self.assertIn("Initial password: Temporary-12345", body)
+        self.assertIn("Role: Staff", body)
+        self.assertIn("Franchise: SolapurCentral", body)
+        self.assertIn("login page", body)
+        self.assertIn("Change the initial password after signing in", body)
+
+    @patch(
+        "admin1.add_staff.email_service.send_mail",
+        side_effect=smtplib.SMTPAuthenticationError(535, b"Authentication failed"),
     )
-    def test_smtp_not_configured_does_not_block_staff_creation(self):
+    def test_smtp_authentication_failure_keeps_staff_and_returns_failed(self, _send_mail):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(
+            response.data["credentials_email_error_code"],
+            "smtp_authentication_failed",
+        )
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+        self.assertFalse(mail.outbox)
+
+    @patch(
+        "admin1.add_staff.email_service.send_mail",
+        side_effect=smtplib.SMTPRecipientsRefused(
+            {"anita.staff@example.com": (550, b"recipient rejected")}
+        ),
+    )
+    def test_smtp_recipient_rejection_is_reported_without_sensitive_details(self, _send_mail):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(
+            response.data["credentials_email_error_code"],
+            "smtp_recipient_rejected",
+        )
+        self.assertNotIn("recipient rejected", str(response.data))
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+
+    @patch(
+        "admin1.add_staff.email_service.send_mail",
+        side_effect=smtplib.SMTPSenderRefused(550, b"sender rejected", "shoratinnovations@gmail.com"),
+    )
+    def test_smtp_sender_rejection_is_reported(self, _send_mail):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(response.data["credentials_email_error_code"], "smtp_sender_rejected")
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+
+    @patch(
+        "admin1.add_staff.email_service.send_mail",
+        side_effect=socket.timeout("connection timed out"),
+    )
+    def test_smtp_timeout_is_reported_and_staff_is_preserved(self, _send_mail):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(response.data["credentials_email_error_code"], "smtp_connection_timeout")
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+
+    @override_settings(EMAIL_USE_TLS=False)
+    def test_invalid_tls_configuration_is_reported_without_sending(self):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(response.data["credentials_email_error_code"], "smtp_tls_configuration_error")
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+        self.assertFalse(mail.outbox)
+
+    @override_settings(EMAIL_HOST_PASSWORD="")
+    def test_missing_smtp_configuration_keeps_staff_and_returns_failed(self):
+        response = self.create_staff_with_email()
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["credentials_email_status"], "failed")
+        self.assertEqual(response.data["credentials_email_error_code"], "smtp_not_configured")
+        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+        self.assertFalse(mail.outbox)
+
+    def test_invalid_recipient_email_is_rejected_before_creating_staff(self):
+        response = self.client.post(
+            "/api/staff/",
+            self.staff_payload(email="not-an-email", send_credentials=True),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("email", response.data)
+        self.assertFalse(Staff.objects.exists())
+        self.assertFalse(mail.outbox)
+
+    def test_franchise_head_cannot_request_admin_only_credentials_email(self):
+        franchise_head = User.objects.create_user(
+            username="franchise-head",
+            email="head@example.com",
+            password="Franchise-password-123",
+            role="franchise_head",
+            branch=self.franchise,
+        )
+        self.client.force_authenticate(user=franchise_head)
+
         response = self.client.post(
             "/api/staff/",
             self.staff_payload(send_credentials=True),
             format="json",
         )
 
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data["credentials_email_status"], "failed")
-        self.assertTrue(Staff.objects.filter(user__email="anita.staff@example.com").exists())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("send_credentials", response.data)
+        self.assertFalse(Staff.objects.exists())
+        self.assertFalse(mail.outbox)
