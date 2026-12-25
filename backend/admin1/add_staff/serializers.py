@@ -13,7 +13,7 @@ User = get_user_model()
 
 
 class StaffSerializer(serializers.ModelSerializer):
-    email = serializers.EmailField(source="user.email")
+    email = serializers.EmailField(required=True)
     franchise = serializers.PrimaryKeyRelatedField(
         queryset=AddFranchise.objects.all(),
         required=False,
@@ -27,6 +27,8 @@ class StaffSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, trim_whitespace=False)
     send_credentials = serializers.BooleanField(write_only=True, required=False, default=False)
     credentials_email_status = serializers.SerializerMethodField()
+    login_email = serializers.SerializerMethodField()
+    login_account_created = serializers.SerializerMethodField()
 
     class Meta:
         model = Staff
@@ -43,6 +45,8 @@ class StaffSerializer(serializers.ModelSerializer):
             "password",
             "send_credentials",
             "credentials_email_status",
+            "login_email",
+            "login_account_created",
         ]
         read_only_fields = ["id", "franchise_name", "credentials_email_status"]
 
@@ -50,12 +54,13 @@ class StaffSerializer(serializers.ModelSerializer):
         # This is set only on the response object immediately after creation.
         return getattr(obj, "_credentials_email_status", "not_requested")
 
+    def get_login_email(self, obj):
+        return obj.user.email if obj.user_id else None
+
+    def get_login_account_created(self, obj):
+        return bool(obj.user_id)
+
     def validate_email(self, value):
-        user_qs = User.objects.filter(email__iexact=value)
-        if self.instance and self.instance.user:
-            user_qs = user_qs.exclude(pk=self.instance.user.pk)
-        if user_qs.exists():
-            raise serializers.ValidationError("This email is already in use.")
         return value.strip().lower()
 
     def validate_salary(self, value):
@@ -73,31 +78,52 @@ class StaffSerializer(serializers.ModelSerializer):
                 {"send_credentials": "Only administrators can email staff login credentials."}
             )
 
-        if self.instance is None and not attrs.get("password"):
+        email_in_use = User.objects.filter(email__iexact=attrs.get("email", "")).exists()
+        if self.instance is None and not attrs.get("password") and not email_in_use:
             raise serializers.ValidationError(
                 {"password": "A password is required when creating a staff login."}
             )
-        if self.instance is None and len(attrs.get("password", "")) < 8:
+        if self.instance is None and not email_in_use and attrs.get("password") and len(attrs["password"]) < 8:
             raise serializers.ValidationError(
                 {"password": "Password must contain at least 8 characters."}
+            )
+        if (
+            self.instance is None
+            and not email_in_use
+            and attrs.get("password")
+            and attrs["password"][0] != attrs["password"][0].upper()
+        ):
+            raise serializers.ValidationError(
+                {"password": "Password must start with an uppercase letter."}
             )
         return attrs
 
     def create(self, validated_data):
-        user_data = validated_data.pop("user")
-        email = user_data["email"]
-        password = validated_data.pop("password")
+        email = validated_data.pop("email")
+        password = validated_data.pop("password", None)
         send_credentials = validated_data.pop("send_credentials", False)
 
         # Commit the account first. An SMTP outage must never roll back staff creation.
         with transaction.atomic():
-            user = User.objects.create_user(
-                username=email,
-                email=email,
-                password=password,
-                role="staff",
-            )
-            staff = Staff.objects.create(user=user, **validated_data)
+            if User.objects.filter(email__iexact=email).exists():
+                # Emails are unique login identifiers, but may repeat as staff contact data.
+                user = None
+            else:
+                if not password:
+                    raise serializers.ValidationError(
+                        {"password": "A password is required when creating a staff login."}
+                    )
+                user = User.objects.create_user(
+                    username=email,
+                    email=email,
+                    password=password,
+                    role="staff",
+                )
+            staff = Staff.objects.create(user=user, email=email, **validated_data)
+
+        if not user:
+            staff._credentials_email_status = "no_login" if send_credentials else "not_requested"
+            return staff
 
         if not send_credentials:
             staff._credentials_email_status = "not_requested"
@@ -117,21 +143,24 @@ class StaffSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        user_data = validated_data.pop("user", {})
         validated_data.pop("send_credentials", None)
         password = validated_data.pop("password", None)
-        email = user_data.get("email")
+        email = validated_data.get("email")
 
         if instance.user and (email or password):
-            if email:
+            update_fields = []
+            duplicate_login_email = email and User.objects.filter(
+                email__iexact=email
+            ).exclude(pk=instance.user.pk).exists()
+            if email and not duplicate_login_email:
                 instance.user.email = email
                 instance.user.username = email
+                update_fields.extend(["email", "username"])
             if password:
                 instance.user.set_password(password)
-            update_fields = ["email", "username"] if email else []
-            if password:
                 update_fields.append("password")
-            instance.user.save(update_fields=update_fields)
+            if update_fields:
+                instance.user.save(update_fields=update_fields)
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)

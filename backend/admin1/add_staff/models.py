@@ -11,7 +11,8 @@ class Staff(models.Model):
     ]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE,null=True,blank=True)
-    name = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=100)
+    email = models.EmailField(max_length=254, blank=True)
     role = models.CharField(max_length=50)
     franchise = models.ForeignKey(
         'add_franchise.AddFranchise',

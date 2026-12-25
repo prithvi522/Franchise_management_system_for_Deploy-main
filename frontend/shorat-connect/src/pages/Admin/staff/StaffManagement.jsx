@@ -121,8 +121,8 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
       return;
     }
 
-    // Password validation (new or changed)
-    if (!staffData || password.trim() !== "") {
+    // A new profile with an existing login email does not need another password.
+    if (staffData && password.trim() !== "") {
       if (password.length < 8) {
         alert("Password must contain at least 8 characters");
         return;
@@ -142,7 +142,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
         send_credentials: !staffData && sendCredentials,
       };
 
-      if (staffData && !password.trim()) delete payload.password;
+      if (!password.trim()) delete payload.password;
       if (staffData) delete payload.send_credentials;
 
       await onSubmit(payload);
@@ -187,6 +187,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
           <div>
             <Label>Email</Label>
             <Input type="email" name="email" value={formData.email} onChange={handleChange} autoComplete="off" placeholder="example@mail.com" />
+            {!staffData && <p className="mt-1 text-xs text-gray-500">An email already used for login is allowed; the new profile will not get a separate login.</p>}
           </div>
 <div className="relative">
   <Label>Password</Label>
@@ -196,7 +197,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
     value={formData.password}
     onChange={handleChange}
     autoComplete="new-password"
-    placeholder={staffData ? "Leave blank to keep current password" : "At least 8 characters"}
+    placeholder={staffData ? "Leave blank to keep current password" : "8+ characters for a new login"}
     className="pr-10 h-10" // Set a fixed height
   />
   <button
@@ -222,7 +223,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
               <span>
                 <span className="block font-medium">Send login credentials by email (optional)</span>
                 <span className="text-xs text-gray-500">
-                  Sends the staff email, role and the password entered above from shoratinnovations@gmail.com.
+                  Sends the staff email, role and password from shoratinnovations@gmail.com. If this email already has a login, no separate login or credentials email is created.
                 </span>
               </span>
             </label>
@@ -341,7 +342,9 @@ const StaffManagement = () => {
     const res = await api.post("staff/", staffData);
     setStaffList((prev) => [...prev, res.data]);
 
-    if (staffData.send_credentials && res.data.credentials_email_status === "sent") {
+    if (!res.data.login_account_created) {
+      setEmailNotice("Staff profile created. This email already belongs to a login, so no separate staff login was created.");
+    } else if (staffData.send_credentials && res.data.credentials_email_status === "sent") {
       setEmailNotice("Staff account created and login credentials emailed successfully.");
     } else if (staffData.send_credentials && res.data.credentials_email_status === "failed") {
       setEmailNotice("Staff account was created, but the email could not be sent. Check the SMTP environment settings and resend the credentials securely.");
@@ -354,6 +357,9 @@ const StaffManagement = () => {
   const handleUpdateStaff = async (staffData) => {
     const res = await api.put(`staff/${editingStaff.id}/`, staffData);
     setStaffList((prev) => prev.map((s) => (s.id === editingStaff.id ? res.data : s)));
+    if (res.data.login_email && res.data.login_email.toLowerCase() !== res.data.email.toLowerCase()) {
+      setEmailNotice(`Staff contact email updated. The login still uses ${res.data.login_email} because the new address already has an account.`);
+    }
     setEditingStaff(null);
   };
 
