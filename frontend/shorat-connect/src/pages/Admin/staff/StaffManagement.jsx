@@ -289,9 +289,6 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
             <Button type="button" variant="outline" onClick={onClose}>Close</Button>
           )}
         </DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSubmit}>{staffData ? "Update Staff" : "Add Staff"}</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
