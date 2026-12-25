@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Card,
   CardContent,
@@ -28,7 +29,7 @@ import { getApi } from "@/utils/api";
 import { Eye, EyeOff } from "lucide-react";
 
 // ===================== Staff Dialog =====================
-const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
+const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchisesLoading, franchiseError, onRetryFranchises, onGoToFranchises }) => {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -166,8 +167,6 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
     }
   };
 
-  if (!franchises.length) return null;
-
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <DialogContent className="max-w-2xl w-full max-h-[80vh] overflow-y-auto">
@@ -175,6 +174,27 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
           <DialogTitle>{staffData ? "Edit Staff" : "Add Staff"}</DialogTitle>
         </DialogHeader>
 
+        {franchisesLoading ? (
+          <div className="space-y-3 py-6 text-center">
+            <p className="text-sm text-gray-600">Loading franchise options...</p>
+          </div>
+        ) : !franchises.length ? (
+          <div className="space-y-4 py-4">
+            <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-semibold">A franchise is required before adding staff.</p>
+              <p className="mt-1">
+                {franchiseError || "No franchise records are available for this admin account yet."}
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" onClick={onRetryFranchises}>Retry loading</Button>
+              <Button type="button" onClick={onGoToFranchises} className="bg-red-600 text-white hover:bg-red-700">
+                Go to Franchise Management
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4">
           <div>
             <Label>Name</Label>
@@ -255,7 +275,20 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
           </div>
         </div>
 
+
+          </>
+        )}
+
         <DialogFooter className="flex flex-col sm:flex-row gap-2 justify-end mt-4">
+          {franchises.length > 0 && !franchisesLoading ? (
+            <>
+              <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+              <Button type="button" onClick={handleSubmit}>{staffData ? "Update Staff" : "Add Staff"}</Button>
+            </>
+          ) : (
+            <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+          )}
+        </DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={handleSubmit}>{staffData ? "Update Staff" : "Add Staff"}</Button>
         </DialogFooter>
@@ -266,6 +299,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
 
 // ===================== Staff Management =====================
 const StaffManagement = () => {
+  const navigate = useNavigate();
   const [staffList, setStaffList] = useState([]);
   const [statusFilter, setStatusFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -273,25 +307,53 @@ const StaffManagement = () => {
   const [editingStaff, setEditingStaff] = useState(null);
   const [franchises, setFranchises] = useState([]);
   const [emailNotice, setEmailNotice] = useState("");
+  const [franchisesLoading, setFranchisesLoading] = useState(true);
+  const [franchiseError, setFranchiseError] = useState("");
+  const [staffLoading, setStaffLoading] = useState(true);
 
   const api = getApi();
+  const toArray = (data) =>
+    Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+
+  const loadStaffData = useCallback(async () => {
+    setFranchisesLoading(true);
+    setStaffLoading(true);
+    setFranchiseError("");
+
+    const [franchiseResult, staffResult] = await Promise.allSettled([
+      api.get("franchise/"),
+      api.get("staff/"),
+    ]);
+
+    if (franchiseResult.status === "fulfilled") {
+      const loadedFranchises = toArray(franchiseResult.value.data);
+      setFranchises(loadedFranchises);
+      if (!loadedFranchises.length) {
+        setFranchiseError("Create a franchise first, then return here to add staff.");
+      }
+    } else {
+      console.error("Unable to load franchises:", franchiseResult.reason);
+      setFranchises([]);
+      setFranchiseError(
+        franchiseResult.reason?.response?.data?.detail ||
+        "The franchise list could not be loaded. Check your connection and try again."
+      );
+    }
+
+    if (staffResult.status === "fulfilled") {
+      setStaffList(toArray(staffResult.value.data));
+    } else {
+      console.error("Unable to load staff:", staffResult.reason);
+      setStaffList([]);
+    }
+
+    setFranchisesLoading(false);
+    setStaffLoading(false);
+  }, [api]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [fRes, sRes] = await Promise.all([
-          api.get("franchise/"),
-          api.get("staff/"),
-        ]);
-        setFranchises(fRes.data);
-        setStaffList(sRes.data);
-      } catch (error) {
-        console.error("Error fetching data:", error);
-        alert("Failed to fetch data. Are you logged in?");
-      }
-    };
-    fetchData();
-  }, []);
+    loadStaffData();
+  }, [loadStaffData]);
 
   const handleAddStaff = async (staffData) => {
     const res = await api.post("staff/", staffData);
@@ -360,6 +422,9 @@ const StaffManagement = () => {
         </div>
 
         <div className="overflow-x-auto">
+          {staffLoading ? (
+            <p className="py-6 text-center text-gray-500">Loading staff...</p>
+          ) : (
           <table className="min-w-full border rounded-lg table-auto">
             <thead className="bg-gray-100">
               <tr>
@@ -395,6 +460,7 @@ const StaffManagement = () => {
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </CardContent>
 
@@ -404,6 +470,13 @@ const StaffManagement = () => {
         onSubmit={editingStaff ? handleUpdateStaff : handleAddStaff}
         staffData={editingStaff}
         franchises={franchises}
+        franchisesLoading={franchisesLoading}
+        franchiseError={franchiseError}
+        onRetryFranchises={loadStaffData}
+        onGoToFranchises={() => {
+          setDialogOpen(false);
+          navigate("/admin/franchise");
+        }}
       />
     </Card>
   );
