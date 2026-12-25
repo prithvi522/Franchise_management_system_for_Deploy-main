@@ -93,9 +93,9 @@ const StudentAttendance = () => {
     const inTime = attendance[studentId]?.inTime || "";
     const outTime = attendance[studentId]?.outTime || "";
 
-    // Only allow Absent if no times are entered
+    // Absent and Leave do not require time entries.
     if (
-      status === "Absent" &&
+      ["Absent", "Leave"].includes(status) &&
       (inTime || outTime)
     ) {
       alert("Clear In/Out times before marking Absent or Leave.");
