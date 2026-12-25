@@ -1,8 +1,16 @@
 from rest_framework import viewsets, permissions
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.exceptions import PermissionDenied
 
 from .models import Batch
 from .serializers import BatchSerializer
+
+
+def _safe_related(instance, relation):
+    try:
+        return getattr(instance, relation, None)
+    except ObjectDoesNotExist:
+        return None
 
 
 class BatchViewSet(viewsets.ModelViewSet):
@@ -15,11 +23,11 @@ class BatchViewSet(viewsets.ModelViewSet):
         if getattr(user, "role", None) == "admin" or user.is_superuser:
             return Batch.objects.all().order_by("-start")
 
-        franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
+        franchise = _safe_related(user, "branch") or _safe_related(user, "franchise")
         if franchise:
             return Batch.objects.filter(franchise=franchise.name).order_by("-start")
 
-        staff_profile = getattr(user, "staff", None)
+        staff_profile = _safe_related(user, "staff")
         if staff_profile and staff_profile.franchise:
             return Batch.objects.filter(franchise=staff_profile.franchise.name).order_by("-start")
 
