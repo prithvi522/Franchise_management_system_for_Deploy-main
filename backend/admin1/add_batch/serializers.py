@@ -12,7 +12,7 @@ class BatchSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "students"]
 
     def get_students(self, obj):
-        return obj.student_records.count()
+        return obj.student_set.count()
 
     def validate(self, attrs):
         start = attrs.get("start", getattr(self.instance, "start", None))
