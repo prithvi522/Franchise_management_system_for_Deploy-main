@@ -4,6 +4,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.apps import apps
 from rest_framework import viewsets, status, serializers
+from rest_framework.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -80,9 +82,22 @@ def validate_password(password):
 class FranchiseViewSet(viewsets.ModelViewSet):
     queryset = AddFranchise.objects.all().order_by('-created_at')
     serializer_class = FranchiseSerializer
-    lookup_field = "id"  # safer than "name"
+    lookup_field = "id"
+    lookup_url_kwarg = "pk"
+
+    def get_queryset(self):
+        user = self.request.user
+        if getattr(user, "role", None) == "admin" or user.is_superuser:
+            return AddFranchise.objects.all().order_by("-created_at")
+        return AddFranchise.objects.filter(user=user).order_by("-created_at")
+
+    def _require_admin(self):
+        user = self.request.user
+        if getattr(user, "role", None) != "admin" and not user.is_superuser:
+            raise PermissionDenied("Only administrators can manage franchises.")
 
     def perform_create(self, serializer):
+        self._require_admin()
         email = self.request.data.get("email", "").strip()
         password = self.request.data.get("password", "").strip() or "123456"
 
@@ -112,11 +127,19 @@ class FranchiseViewSet(viewsets.ModelViewSet):
 
         serializer.save()
 
+    def perform_update(self, serializer):
+        self._require_admin()
+        serializer.save()
 
-        
+    def destroy_by_name(self, request, name=None):
+        self._require_admin()
+        instance = get_object_or_404(AddFranchise.objects.all(), name=name)
+        self.kwargs["pk"] = instance.pk
+        return self.destroy(request, *args, **kwargs)
 
     # -------------------- Delete Franchise --------------------
     def destroy(self, request, *args, **kwargs):
+        self._require_admin()
         instance = self.get_object()
         try:
             with transaction.atomic():
