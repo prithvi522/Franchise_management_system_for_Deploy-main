@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -14,12 +14,19 @@ def _is_admin(user):
     return getattr(user, "role", None) == "admin" or user.is_superuser
 
 
+def _safe_related(instance, relation):
+    try:
+        return getattr(instance, relation, None)
+    except ObjectDoesNotExist:
+        return None
+
+
 def _user_franchise(user):
-    franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
+    franchise = _safe_related(user, "branch") or _safe_related(user, "franchise")
     if franchise:
         return franchise
-    staff_profile = getattr(user, "staff", None)
-    return getattr(staff_profile, "franchise", None) if staff_profile else None
+    staff_profile = _safe_related(user, "staff")
+    return _safe_related(staff_profile, "franchise") if staff_profile else None
 
 
 class FranchiseListAPIView(generics.ListAPIView):
