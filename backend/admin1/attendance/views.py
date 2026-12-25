@@ -121,7 +121,20 @@ class StaffAttendanceViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
             raise PermissionDenied("Staff attendance records are read-only for staff accounts.")
-        serializer.save()
+
+        if not _is_admin(user):
+            franchise = _get_user_franchise(user)
+            staff_member = serializer.validated_data.get("staff", serializer.instance.staff)
+            if not franchise or staff_member.franchise_id != franchise.pk:
+                raise PermissionDenied("You cannot reassign attendance to staff from another franchise.")
+            serializer.save(
+                staff=staff_member,
+                branch=staff_member.franchise.name,
+            )
+            return
+
+        staff_member = serializer.validated_data.get("staff", serializer.instance.staff)
+        serializer.save(branch=staff_member.franchise.name)
 
     def perform_destroy(self, instance):
         user = self.request.user
@@ -204,6 +217,27 @@ class StudentAttendanceViewSet(viewsets.ModelViewSet):
                 results.append(self.get_serializer(obj).data)
 
         return Response(results, status=status.HTTP_200_OK)
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Student attendance records are read-only for this account.")
+
+        student = serializer.validated_data.get("student", serializer.instance.student)
+        if not _is_admin(user):
+            franchise = _get_user_franchise(user)
+            if not franchise or student.franchise != franchise.name:
+                raise PermissionDenied("You cannot reassign attendance to a student from another franchise.")
+
+        branch_name = student.franchise or "Unassigned"
+        batch_name = student.batch.name if student.batch_id else None
+        serializer.save(branch=branch_name, batch=batch_name)
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Student attendance records are read-only for this account.")
+        instance.delete()
 
 
 @api_view(["GET"])
