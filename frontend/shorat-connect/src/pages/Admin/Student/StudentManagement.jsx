@@ -172,9 +172,10 @@ export default function StudentManagement() {
       !Number.isFinite(payload.total_fees) ||
       !Number.isFinite(payload.fees_paid) ||
       payload.total_fees < 0 ||
-      payload.fees_paid < 0
+      payload.fees_paid < 0 ||
+      payload.fees_paid > payload.total_fees
     ) {
-      setError("Fee amounts must be valid non-negative numbers.");
+      setError("Fees must be non-negative, and fees paid cannot exceed total fees.");
       return;
     }
 
