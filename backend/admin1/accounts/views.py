@@ -7,52 +7,67 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 User = get_user_model()
 
+
+def _user_franchise_payload(user):
+    """Return JSON-safe franchise metadata for each account type."""
+    franchise = getattr(user, "branch", None)
+    if franchise is None:
+        franchise = getattr(user, "franchise", None)
+    if franchise is None:
+        staff_profile = getattr(user, "staff", None)
+        franchise = getattr(staff_profile, "franchise", None) if staff_profile else None
+
+    if franchise is None:
+        return None
+    return {"id": franchise.pk, "name": franchise.name}
+
+
 @csrf_exempt
 def login_view(request):
-    if request.method == "POST":
-        try:
-            data = json.loads(request.body)
-            email = data.get("email")
-            password = data.get("password")
-            role = data.get("role")
-        except Exception:
-            return JsonResponse({"success": False, "error": "Invalid request body"}, status=400)
+    if request.method != "POST":
+        return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
 
-        user = authenticate(request, username=email, password=password)
-        if user is None:
-            return JsonResponse({"success": False, "error": "Invalid credentials"}, status=401)
+    try:
+        data = json.loads(request.body or "{}")
+        email = str(data.get("email", "")).strip().lower()
+        password = data.get("password", "")
+        role = data.get("role")
+    except (TypeError, ValueError):
+        return JsonResponse({"success": False, "error": "Invalid request body"}, status=400)
 
-        # ✅ Ensure role matches
-        if user.role != role:
-            return JsonResponse({"success": False, "error": "Role mismatch"}, status=403)
+    if not email or not password or not role:
+        return JsonResponse(
+            {"success": False, "error": "Email, password and role are required."},
+            status=400,
+        )
 
-        # ✅ Log user into session (optional if you just use JWT)
-        login(request, user)
+    user = authenticate(request, username=email, password=password)
+    if user is None or not user.is_active:
+        return JsonResponse({"success": False, "error": "Invalid credentials"}, status=401)
 
-        # ✅ Generate JWT tokens
-        refresh = RefreshToken.for_user(user)
-        access_token = str(refresh.access_token)
-        refresh_token = str(refresh)
+    if user.role != role:
+        return JsonResponse({"success": False, "error": "Role mismatch"}, status=403)
 
-        # ✅ Role-based redirect mapping
-        role_redirects = {
-            "admin": "/admin/dashboard",
-            "franchise_head": "/franchise/dashboard",
-            "staff": "/staff/dashboard",
-        }
+    login(request, user)
+    refresh = RefreshToken.for_user(user)
+    role_redirects = {
+        "admin": "/admin/dashboard",
+        "franchise_head": "/franchise/dashboard",
+        "staff": "/staff/dashboard",
+    }
 
-        return JsonResponse({
+    return JsonResponse(
+        {
             "success": True,
             "message": f"Welcome {user.role}!",
             "role": user.role,
-            "branch": user.branch,
+            "branch": _user_franchise_payload(user),
             "email": user.email,
             "redirect_url": role_redirects.get(user.role, "/login"),
-            "access": access_token,   # 👈 JWT access token
-            "refresh": refresh_token, # 👈 JWT refresh token
-        })
-
-    return JsonResponse({"success": False, "error": "Invalid request method"}, status=405)
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+        }
+    )
 
 
 from rest_framework.decorators import api_view, permission_classes
@@ -68,6 +83,18 @@ def change_password(request):
     current_password = request.data.get("current_password")
     new_password = request.data.get("new_password")
 
+    if not current_password or not new_password:
+        return Response(
+            {"error": "Current and new passwords are required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(new_password) < 8:
+        return Response(
+            {"error": "New password must contain at least 8 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     if not user.check_password(current_password):
         return Response(
             {"error": "Current password is incorrect"},
@@ -75,7 +102,7 @@ def change_password(request):
         )
 
     user.set_password(new_password)
-    user.save()
+    user.save(update_fields=["password"])
     return Response(
         {"message": "Password updated successfully"},
         status=status.HTTP_200_OK,
