@@ -30,6 +30,8 @@ export default function StaffManagement() {
   const [open, setOpen] = useState(false);
   const [newStaff, setNewStaff] = useState({
     name: "",
+    email: "",
+    password: "",
     phone: "",
     salary: "",
     status: "Active",
@@ -75,6 +77,8 @@ export default function StaffManagement() {
   const handleOpenAddStaff = () => {
     setNewStaff({
       name: "",
+      email: "",
+      password: "",
       phone: "",
       salary: "",
       status: "Active",
@@ -86,7 +90,10 @@ export default function StaffManagement() {
   const handleAddStaffSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.post("staff/", newStaff);
+      await api.post("staff/", {
+        ...newStaff,
+        salary: Number(newStaff.salary),
+      });
       setOpen(false);
       fetchStaff();
     } catch (err) {
@@ -147,6 +154,27 @@ export default function StaffManagement() {
                 setNewStaff({ ...newStaff, name: e.target.value })
               }
               placeholder="Staff Name"
+              required
+            />
+            <Input
+              type="email"
+              name="email"
+              value={newStaff.email}
+              onChange={(e) =>
+                setNewStaff({ ...newStaff, email: e.target.value.toLowerCase() })
+              }
+              placeholder="Staff Login Email"
+              required
+            />
+            <Input
+              type="password"
+              name="password"
+              value={newStaff.password}
+              onChange={(e) =>
+                setNewStaff({ ...newStaff, password: e.target.value })
+              }
+              placeholder="Temporary password (min. 8 characters)"
+              minLength={8}
               required
             />
             <Input
