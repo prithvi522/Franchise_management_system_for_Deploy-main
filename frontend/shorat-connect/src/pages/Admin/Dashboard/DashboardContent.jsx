@@ -1,15 +1,12 @@
 import React, { useEffect, useState } from "react";
-import axios from "axios";
 import { Building2, Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatsCard } from "./StatsCard";
 import { useNavigate } from "react-router-dom";
+import { getApi } from "@/utils/api";
 
-const API_BASE = import.meta.env.VITE_API_URL;
- // Centralized API base URL
-
-export const DashboardContent = () => {
+export const DashboardContent = ({ onLogout = () => {} }) => {
   const [franchises, setFranchises] = useState([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -24,18 +21,14 @@ export const DashboardContent = () => {
 
     const fetchFranchises = async () => {
       try {
-        const res = await axios.get(`${API_BASE}/api/franchise/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await getApi().get("franchise/");
 
         console.log("Franchises API response:", res.data);
         setFranchises(res.data.results || res.data || []);
       } catch (err) {
         console.error("Dashboard fetch error:", err.response || err);
         if (err.response?.status === 401) {
-          localStorage.removeItem("token");
-          alert("Unauthorized! Please login again.");
-          navigate("/login");
+          onLogout();
         }
       } finally {
         setLoading(false);
