@@ -77,6 +77,16 @@ class StudentSerializer(serializers.ModelSerializer):
             )
         return own_franchise.name
 
+    def validate_batch(self, batch):
+        user = self.context["request"].user
+        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser
+        if is_admin or batch is None:
+            return batch
+        own_franchise = get_user_franchise(user)
+        if own_franchise is None or batch.franchise != own_franchise.name:
+            raise serializers.ValidationError("You can only assign a batch from your own franchise.")
+        return batch
+
     def create(self, validated_data):
         franchise_id = validated_data.pop("franchise_id", serializers.empty)
         user = self.context["request"].user
