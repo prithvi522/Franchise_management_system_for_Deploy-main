@@ -98,7 +98,7 @@ export default function AdminLayout({ onLogout, user }) {
         {/* ✅ Main Content Area */}
         <main className="flex-1 p-4 sm:p-6 overflow-y-auto bg-gray-50">
           <Routes>
-            <Route path="dashboard" element={<DashboardContent />} />
+            <Route path="dashboard" element={<DashboardContent onLogout={onLogout} />} />
             <Route path="settings" element={<AdminSetting />} />
             <Route path="franchise" element={<FranchiseManagement />} />
             <Route path="course" element={<CourseManagement />} />
