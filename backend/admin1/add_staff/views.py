@@ -55,6 +55,8 @@ class StaffListCreateAPIView(generics.ListCreateAPIView):
                 Staff.objects.select_related("user", "franchise").filter(franchise=franchise).order_by("name")
                 if franchise else Staff.objects.none()
             )
+        if getattr(user, "role", None) == "staff":
+            return Staff.objects.select_related("user", "franchise").filter(user=user)
         return Staff.objects.none()
 
     def perform_create(self, serializer):
