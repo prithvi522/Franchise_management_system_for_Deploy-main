@@ -24,17 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import axios from "axios";
+import { getApi } from "@/utils/api";
 import { Eye, EyeOff } from "lucide-react";
-
-// ===================== API Helper =====================
-const getApi = () => {
-  const token = localStorage.getItem("access_token");
-  return axios.create({
-    baseURL: `${import.meta.env.VITE_API_URL}/api/`,
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-};
 
 // ===================== Staff Dialog =====================
 const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
@@ -48,8 +39,10 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
     status: "Active",
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [sendCredentials, setSendCredentials] = useState(false);
 
   useEffect(() => {
+    setSendCredentials(false);
     if (staffData) {
       setFormData({
         name: staffData.name || "",
@@ -146,9 +139,11 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
         franchise: Number(franchise),
         salary: Number(salary),
         role: "Staff",
+        send_credentials: !staffData && sendCredentials,
       };
 
       if (staffData && !password.trim()) delete payload.password;
+      if (staffData) delete payload.send_credentials;
 
       await onSubmit(payload);
 
@@ -197,7 +192,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
     value={formData.password}
     onChange={handleChange}
     autoComplete="new-password"
-    placeholder={staffData ? "Leave blank to keep current password" : "6 chars, first uppercase"}
+    placeholder={staffData ? "Leave blank to keep current password" : "At least 8 characters"}
     className="pr-10 h-10" // Set a fixed height
   />
   <button
@@ -212,6 +207,22 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises }) => {
 
 
 
+          {!staffData && (
+            <label className="sm:col-span-2 flex items-start gap-2 rounded-lg border bg-gray-50 p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={sendCredentials}
+                onChange={(event) => setSendCredentials(event.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                <span className="block font-medium">Send login credentials by email (optional)</span>
+                <span className="text-xs text-gray-500">
+                  Sends the staff email, role and the password entered above from shoratinnovations@gmail.com.
+                </span>
+              </span>
+            </label>
+          )}
           <div>
             <Label>Phone</Label>
             <Input
@@ -261,6 +272,7 @@ const StaffManagement = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [franchises, setFranchises] = useState([]);
+  const [emailNotice, setEmailNotice] = useState("");
 
   const api = getApi();
 
@@ -284,6 +296,14 @@ const StaffManagement = () => {
   const handleAddStaff = async (staffData) => {
     const res = await api.post("staff/", staffData);
     setStaffList((prev) => [...prev, res.data]);
+
+    if (staffData.send_credentials && res.data.credentials_email_status === "sent") {
+      setEmailNotice("Staff account created and login credentials emailed successfully.");
+    } else if (staffData.send_credentials && res.data.credentials_email_status === "failed") {
+      setEmailNotice("Staff account was created, but the email could not be sent. Check the SMTP environment settings and resend the credentials securely.");
+    } else {
+      setEmailNotice("Staff account created. No credentials email was requested.");
+    }
     return res.data;
   };
 
@@ -315,6 +335,11 @@ const StaffManagement = () => {
       </CardHeader>
 
       <CardContent>
+        {emailNotice && (
+          <div role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+            {emailNotice}
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row gap-4 mb-4 items-start sm:items-center">
           <Input
             placeholder="Search by name..."
