@@ -4,15 +4,15 @@ from .models import Batch
 
 
 class BatchSerializer(serializers.ModelSerializer):
+    students = serializers.SerializerMethodField()
+
     class Meta:
         model = Batch
         fields = ["id", "name", "franchise", "students", "start", "end", "status"]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "students"]
 
-    def validate_students(self, value):
-        if value < 0:
-            raise serializers.ValidationError("Student count cannot be negative.")
-        return value
+    def get_students(self, obj):
+        return obj.student_records.count()
 
     def validate(self, attrs):
         start = attrs.get("start", getattr(self.instance, "start", None))
