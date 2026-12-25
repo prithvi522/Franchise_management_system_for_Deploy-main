@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useContext } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,6 +7,7 @@ import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 
 import NotFound from "./pages/NotFound";
 import { LoginForm } from "./components/auth/LoginForm";
+import { AuthContext } from "./pages/Admin/context/AuthContext";
 
 // Layouts for roles
 import FranchiseLayout from "./pages/Franchise/Layout/FranchiseLayout";
@@ -21,6 +22,7 @@ const App = () => {
   const [loading, setLoading] = useState(true);
 
   const navigate = useNavigate();
+  const { logout: clearSharedAuth } = useContext(AuthContext);
 
   const getRoleDisplayName = (role) => {
     switch (role) {
@@ -94,6 +96,7 @@ const App = () => {
 
   const handleLogout = (redirect = true) => {
     localStorage.clear();
+    clearSharedAuth();
     setIsAuthenticated(false);
     setUser(null);
 
