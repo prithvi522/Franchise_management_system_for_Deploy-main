@@ -13,7 +13,6 @@ import { useNavigate } from "react-router-dom";
 import { getApi } from "@/utils/api"; // custom axios instance
 
 // ✅ Use environment variable instead of hard-coded URL
-const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
 
 export default function DashboardContent() {
   const [students, setStudents] = useState([]);
@@ -33,12 +32,11 @@ export default function DashboardContent() {
       setLoading(true);
       try {
         const api = getApi(); // ✅ use the configured axios instance
-        const headers = { Authorization: `Bearer ${token}` };
-
+        
         const [resStudents, resStaff, resBatches] = await Promise.all([
-          api.get(`${API_BASE}/students/`, { headers }),
-          api.get(`${API_BASE}/staff/`, { headers }),
-          api.get(`${API_BASE}/batches/`, { headers }),
+          api.get("students/"),
+          api.get("staff/"),
+          api.get("batches/"),
         ]);
 
         setStudents(resStudents.data);
