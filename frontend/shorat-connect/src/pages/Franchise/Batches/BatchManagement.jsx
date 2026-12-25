@@ -17,8 +17,7 @@
 //   const [editingBatch, setEditingBatch] = useState(null);
 //   const [batchForm, setBatchForm] = useState({
 //     name: "",
-//     students: "",
-//     start: "",
+// //     start: "",
 //     end: "",
 //     status: "Active",
 //   });
@@ -339,7 +338,6 @@ setBatchForm((prev) => ({ ...prev, franchise: franchiseName }));
       setBatchForm((prev) => ({
         ...prev,
         name: "",
-        students: "",
         start: "",
         end: "",
         status: "Active",
@@ -406,14 +404,6 @@ setBatchForm((prev) => ({ ...prev, franchise: franchiseName }));
                 value={batchForm.franchise}
                 readOnly
                 placeholder="Franchise"
-              />
-              <Input
-                type="number"
-                name="students"
-                value={batchForm.students}
-                onChange={handleChange}
-                placeholder="Students"
-                required
               />
 
               <div>
