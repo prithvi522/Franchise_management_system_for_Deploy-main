@@ -15,9 +15,10 @@ This branch addresses the Student Management blocker first, then fixes related A
 | Database migration | Adds a nullable, optional `Student.course` foreign key. Existing students remain unassigned to a course until updated. |
 | Batch Management | Adds admin create/edit/delete controls; restricts batch changes to admins/franchise heads; validates date ranges and franchise ownership. |
 | Batch totals | API returns the count of actual Student records linked to a batch, rather than trusting a manually entered count. |
+| Fee validation | API rejects negative totals/paid amounts and prevents fees paid from exceeding total fees. |
 | Staff Management | Scopes staff lists and detail routes by role/franchise; franchise-side staff registration now supplies login email/password; staff can read only their own staff profile for attendance display. |
 | Attendance | Restricts listing and writes by role/franchise, validates franchise membership on bulk writes and reassignments, and aligns student status labels with the model (`Leave`, not `WFH`). |
-| Franchise Management | Restricts create/update/delete to admins, scopes non-admin listing, fixes delete-by-name handling, removes linked staff login accounts on franchise deletion, and requires explicit initial passwords. |
+| Franchise Management | Restricts create/update/delete to admins, scopes non-admin listing, fixes delete-by-name handling, removes linked staff login accounts on franchise deletion, and requires an explicit initial password of at least eight characters. |
 | Events | Admins can create/update/delete events; franchise UI is read-only. API validates start/end date order. |
 | Login and notifications | Login now returns JSON-safe franchise details and updates the shared auth context; notification reads/updates require admin authentication. |
 | Reports | Franchise reports use the actual franchise list response and the API-scoped student list. Admin reports display the stored franchise name string correctly. |
@@ -36,7 +37,7 @@ These are not represented as completed features:
 
 ## Verification status
 
-- Added backend tests for creating a student without course/batch, assigning a course after registration, and rejecting a batch from a different franchise.
+- Added four backend tests: creating a student without course/batch, assigning a course after registration, rejecting a batch from a different franchise, and rejecting fees paid above total fees.
 - These tests have **not yet been executed** in this session.
 - Frontend `npm run build` and `npm run lint` have **not yet been executed**.
 - No GitHub Actions workflow was present in the repository tree for automatic CI validation.
