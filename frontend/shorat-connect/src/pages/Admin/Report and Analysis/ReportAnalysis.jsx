@@ -80,7 +80,7 @@ const ReportsAnalytics = () => {
         studentsList.forEach((s) => {
           if (s.franchise) {
             const fId = typeof s.franchise === "object" ? s.franchise.id : s.franchise;
-            const fName = typeof s.franchise === "object" ? s.franchise.name : `Franchise ${s.franchise}`;
+            const fName = typeof s.franchise === "object" ? s.franchise.name : String(s.franchise);
             if (!fMap[fId]) fMap[fId] = fName;
           } else {
             fMap["unknown"] = "Unknown";
@@ -97,7 +97,7 @@ const ReportsAnalytics = () => {
         const franchiseMap = {};
         studentsList.forEach((s) => {
           const fId = typeof s.franchise === "object" ? s.franchise.id : s.franchise || "unknown";
-          const fName = typeof s.franchise === "object" ? s.franchise.name : `Franchise ${s.franchise || "Unknown"}`;
+          const fName = typeof s.franchise === "object" ? s.franchise.name : String(s.franchise || "Unknown");
           if (!franchiseMap[fId]) {
             franchiseMap[fId] = {
               id: fId,
@@ -385,8 +385,7 @@ const ReportsAnalytics = () => {
           </CardHeader>
           <CardContent>
             <p className="text-gray-600">
-              📅 Upcoming events and workshops will be displayed here.  
-              You can integrate your events API or static list.
+              Event analytics are not currently provided by the reporting API.
             </p>
           </CardContent>
         </Card>
