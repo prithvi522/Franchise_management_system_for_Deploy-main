@@ -3,6 +3,8 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from admin1.add_course.models import Course
+from admin1.add_franchise.models import AddFranchise
+from admin1.add_batch.models import Batch
 from .models import Student
 
 
@@ -56,3 +58,38 @@ class StudentRegistrationTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         student.refresh_from_db()
         self.assertEqual(student.course_id, course.pk)
+
+    def test_admin_cannot_assign_batch_from_another_franchise(self):
+        first_franchise = AddFranchise.objects.create(
+            name="SolapurNorth",
+            start_date="2026-01-01",
+            status="active",
+        )
+        second_franchise = AddFranchise.objects.create(
+            name="SolapurSouth",
+            start_date="2026-01-01",
+            status="active",
+        )
+        foreign_batch = Batch.objects.create(
+            name="Python Evening",
+            franchise=second_franchise.name,
+            students=0,
+            start="2026-01-01",
+            end="2026-06-01",
+            status="Active",
+        )
+
+        response = self.client.post(
+            "/api/students/",
+            {
+                "name": "Nisha Patil",
+                "email": "nisha@example.com",
+                "phone": "9876543212",
+                "franchise_id": first_franchise.pk,
+                "batch": foreign_batch.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Student.objects.filter(email="nisha@example.com").exists())
