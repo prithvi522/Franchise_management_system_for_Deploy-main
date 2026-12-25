@@ -63,6 +63,26 @@ class StudentSerializer(serializers.ModelSerializer):
             return re.sub(r"\s*\([^)]*\)$", "", obj.batch.name)
         return ""
 
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate(self, attrs):
+        total_fees = attrs.get(
+            "total_fees",
+            self.instance.total_fees if self.instance is not None else 0,
+        )
+        fees_paid = attrs.get(
+            "fees_paid",
+            self.instance.fees_paid if self.instance is not None else 0,
+        )
+        if total_fees < 0:
+            raise serializers.ValidationError({"total_fees": "Total fees cannot be negative."})
+        if fees_paid < 0:
+            raise serializers.ValidationError({"fees_paid": "Fees paid cannot be negative."})
+        if fees_paid > total_fees:
+            raise serializers.ValidationError({"fees_paid": "Fees paid cannot exceed total fees."})
+        return attrs
+
     def _resolve_franchise_value(self, franchise_id, user):
         is_admin = getattr(user, "role", None) == "admin" or user.is_superuser
         own_franchise = get_user_franchise(user)
