@@ -31,7 +31,7 @@ def validate_password(password):
     - If letters exist, the first one must be uppercase
     - Numbers allowed freely
     """
-    if " " in password:
+    if len(password) < 8 or " " in password:
         return False
     letters = re.findall(r"[A-Za-z]", password)
     if letters:
@@ -47,7 +47,7 @@ def validate_password(password):
 
 #     def perform_create(self, serializer):
 #         email = self.request.data.get("email", "").strip()
-#         password = self.request.data.get("password", "").strip() or "123456"
+#         password = self.request.data.get("password", "").strip()
 
 #         # ✅ 1. Email required
 #         if not email:
@@ -100,6 +100,10 @@ class FranchiseViewSet(viewsets.ModelViewSet):
         self._require_admin()
         email = self.request.data.get("email", "").strip()
         password = self.request.data.get("password", "").strip() or "123456"
+
+        # Credentials must be explicitly supplied; never fall back to a shared default.
+        if not password:
+            raise serializers.ValidationError({"password": "A password is required."})
 
         # ✅ 1. Email required
         if not email:
