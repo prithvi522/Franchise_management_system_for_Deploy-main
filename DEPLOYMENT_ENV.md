@@ -7,7 +7,8 @@ The Admin → Staff Management form has an optional **Send login credentials by 
 - Unchecked (default): staff account is created; no email is sent.
 - Checked: the API emails the staff member's login email, initial password, role, and franchise from `shoratinnovations@gmail.com`.
 - If SMTP is missing or unavailable, the staff account is still created. The API returns `credentials_email_status: "failed"` and the UI displays a warning.
-- The email contains the initial password in plain text. Use a unique initial password and instruct the staff member to change it immediately after first sign-in. Do not reuse an admin or personal password.
+- Only administrators can request credential emails. The option is unchecked by default.
+- The email contains the initial password in plain text. Use a unique initial password and instruct the staff member to change it immediately after first sign-in. Do not reuse an admin or personal password. The application currently advises a password change but does not yet enforce a first-login password reset.
 
 ### Gmail SMTP setup
 
