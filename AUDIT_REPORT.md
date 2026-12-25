@@ -16,7 +16,10 @@ This branch addresses the Student Management blocker first, then fixes related A
 | Batch Management | Adds admin create/edit/delete controls; restricts batch changes to admins/franchise heads; validates date ranges and franchise ownership. |
 | Batch totals | API returns the count of actual Student records linked to a batch, rather than trusting a manually entered count. |
 | Fee validation | API rejects negative totals/paid amounts and prevents fees paid from exceeding total fees. |
-| Staff Management | Scopes staff lists and detail routes by role/franchise; franchise-side staff registration now supplies login email/password; staff can read only their own staff profile for attendance display. |
+| Email/deployment configuration | Adds Gmail SMTP environment settings, `.env.example`, Render deployment guidance, and optional staff credential email tests. |
+| Database configuration | Requires PostgreSQL `DATABASE_URL` in production; SQLite is limited to local development. Adds PostgreSQL SSL defaults, connection health checks, and configurable connection age. |
+| CI | Adds GitHub Actions for Django checks/tests and frontend production build/lint. |
+| Staff Management | Scopes staff lists and detail routes by role/franchise; franchise-side staff registration now supplies login email/password; staff can read only their own staff profile for attendance display. Admins can optionally email staff login email, initial password, role, and franchise from the configured sender. Email failure does not roll back staff creation. |
 | Attendance | Restricts listing and writes by role/franchise, validates franchise membership on bulk writes and reassignments, and aligns student status labels with the model (`Leave`, not `WFH`). |
 | Franchise Management | Restricts create/update/delete to admins, scopes non-admin listing, fixes delete-by-name handling, removes linked staff login accounts on franchise deletion, and requires an explicit initial password of at least eight characters. |
 | Events | Admins can create/update/delete events; franchise UI is read-only. API validates start/end date order. |
@@ -37,18 +40,18 @@ These are not represented as completed features:
 
 ## Verification status
 
-- Added four backend tests: creating a student without course/batch, assigning a course after registration, rejecting a batch from a different franchise, and rejecting fees paid above total fees.
-- These tests have **not yet been executed** in this session.
-- Frontend `npm run build` and `npm run lint` have **not yet been executed**.
-- No GitHub Actions workflow was present in the repository tree for automatic CI validation.
+- Added seven backend tests covering student admission/assignment/fee validation and optional staff credentials email behavior.
+- GitHub Actions run #5 passed: Django system checks and all seven backend tests; frontend production build and ESLint both passed.
+- CI uses a test-only SQLite database. It does not verify the live Render PostgreSQL connection or Gmail SMTP credentials.
 - The live Render application and production database have **not** been modified or smoke-tested by this branch.
 
 ## Deployment notes
 
 - The existing Render startup configuration runs `python manage.py migrate --noinput` before Gunicorn, so the new nullable course migration will be applied during deployment.
-- Production must have a real `SECRET_KEY` environment variable. The application now fails closed rather than using a known development fallback.
+- Production must have a real `SECRET_KEY` and PostgreSQL `DATABASE_URL` environment variable. The application now fails closed rather than silently using known development defaults or a local SQLite file.
+- Optional staff email requires `EMAIL_HOST_USER=shoratinnovations@gmail.com`, `DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com`, and a Gmail App Password in `EMAIL_HOST_PASSWORD`.
 - The standalone `backend/create_superuser.py` script no longer contains a hard-coded email/password; it requires `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` environment variables.
 
 ## Review recommendation
 
-Review this branch and run backend tests, frontend build/lint, and a staging workflow covering admin registration with no course/batch, later assignment, franchise isolation, batch CRUD, staff creation/login, and daily/monthly attendance before merging or deploying.
+Review this branch and run a staging workflow covering admin registration with no course/batch, later assignment, franchise isolation, batch CRUD, staff creation/login, optional SMTP delivery from the Shorat Innovations mailbox, and daily/monthly attendance before merging or deploying.
