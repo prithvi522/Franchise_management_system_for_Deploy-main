@@ -1,7 +1,9 @@
-# admin1/add_batch/views.py
 from rest_framework import viewsets, permissions
+from rest_framework.exceptions import PermissionDenied
+
 from .models import Batch
 from .serializers import BatchSerializer
+
 
 class BatchViewSet(viewsets.ModelViewSet):
     serializer_class = BatchSerializer
@@ -10,24 +12,36 @@ class BatchViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
 
-        # ✅ Admin sees all batches
-        if user.is_superuser or user.is_staff:
-            return Batch.objects.all()
+        if getattr(user, "role", None) == "admin" or user.is_superuser or user.is_staff:
+            return Batch.objects.all().order_by("-start")
 
-        # ✅ Franchise head/staff see only their franchise batches
-        user_franchise = getattr(user, "franchise", None)
-        if user_franchise:
-            return Batch.objects.filter(franchise=user_franchise.name)
+        franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
+        if franchise:
+            return Batch.objects.filter(franchise=franchise.name).order_by("-start")
 
-        # Default empty
+        staff_profile = getattr(user, "staff", None)
+        if staff_profile and staff_profile.franchise:
+            return Batch.objects.filter(franchise=staff_profile.franchise.name).order_by("-start")
+
         return Batch.objects.none()
 
     def perform_create(self, serializer):
         user = self.request.user
-        user_franchise = getattr(user, "franchise", None)
+        is_admin = getattr(user, "role", None) == "admin" or user.is_superuser or user.is_staff
+        franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
 
-        # ✅ Franchise head creates only their own batch
-        if user_franchise and not user.is_superuser:
-            serializer.save(franchise=user_franchise.name)
-        else:
-            serializer.save()
+        if is_admin:
+            franchise_name = self.request.data.get("franchise")
+            if not franchise_name:
+                raise PermissionDenied("Select a franchise for this batch.")
+            serializer.save(franchise=franchise_name)
+            return
+
+        if franchise is None:
+            staff_profile = getattr(user, "staff", None)
+            franchise = getattr(staff_profile, "franchise", None) if staff_profile else None
+
+        if franchise is None:
+            raise PermissionDenied("Your account is not linked to a franchise.")
+
+        serializer.save(franchise=franchise.name)
