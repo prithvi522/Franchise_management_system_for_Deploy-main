@@ -1,59 +1,122 @@
+from django.db import transaction
 from rest_framework import generics, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
 from .models import Staff
-from admin1.add_franchise.models import AddFranchise
 from .serializers import StaffSerializer
+from admin1.add_franchise.models import AddFranchise
 from admin1.add_franchise.serializers import FranchiseSerializer
 
-# ✅ Franchise dropdown API
+
+def _is_admin(user):
+    return getattr(user, "role", None) == "admin" or user.is_superuser
+
+
+def _user_franchise(user):
+    franchise = getattr(user, "branch", None) or getattr(user, "franchise", None)
+    if franchise:
+        return franchise
+    staff_profile = getattr(user, "staff", None)
+    return getattr(staff_profile, "franchise", None) if staff_profile else None
+
+
 class FranchiseListAPIView(generics.ListAPIView):
-    queryset = AddFranchise.objects.all()
     serializer_class = FranchiseSerializer
     permission_classes = [IsAuthenticated]
 
+    def get_queryset(self):
+        user = self.request.user
+        if _is_admin(user):
+            return AddFranchise.objects.all().order_by("name")
+        franchise = _user_franchise(user)
+        return AddFranchise.objects.filter(pk=franchise.pk) if franchise else AddFranchise.objects.none()
 
-# ✅ Staff list & create API
+
 class StaffListCreateAPIView(generics.ListCreateAPIView):
     serializer_class = StaffSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        # Franchise head: only see their staff
-        if hasattr(user, "franchise") and user.franchise:
-            return Staff.objects.filter(franchise=user.franchise)
-        # Admin: see all staff
-        return Staff.objects.all()
+        if _is_admin(user):
+            return Staff.objects.select_related("user", "franchise").all().order_by("name")
+        if getattr(user, "role", None) == "franchise_head":
+            franchise = _user_franchise(user)
+            return (
+                Staff.objects.select_related("user", "franchise").filter(franchise=franchise).order_by("name")
+                if franchise else Staff.objects.none()
+            )
+        return Staff.objects.none()
 
     def perform_create(self, serializer):
         user = self.request.user
-        # Franchise head: assign their franchise automatically
-        if hasattr(user, "franchise") and user.franchise:
-            serializer.save(franchise=user.franchise, role="Staff")
-        else:
-            # Admin can specify franchise in POST payload
+        if _is_admin(user):
+            if "franchise" not in serializer.validated_data:
+                raise PermissionDenied("Select a franchise for the new staff member.")
             serializer.save(role="Staff")
+            return
+
+        if getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Only administrators and franchise heads can add staff.")
+
+        franchise = _user_franchise(user)
+        if not franchise:
+            raise PermissionDenied("Your account is not linked to a franchise.")
+        serializer.save(franchise=franchise, role="Staff")
 
 
-# ✅ Staff retrieve, update & delete API
 class StaffRetrieveUpdateDestroyAPIView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = StaffSerializer
     permission_classes = [IsAuthenticated]
-    lookup_field = "id"  # Use ID for URL, safer than name
+    lookup_field = "id"
 
     def get_queryset(self):
-        return Staff.objects.all()
+        user = self.request.user
+        base = Staff.objects.select_related("user", "franchise")
+        if _is_admin(user):
+            return base.all()
+        if getattr(user, "role", None) == "franchise_head":
+            franchise = _user_franchise(user)
+            return base.filter(franchise=franchise) if franchise else base.none()
+        return base.none()
 
-    # Delete staff and linked user
+    def perform_update(self, serializer):
+        user = self.request.user
+        if _is_admin(user):
+            serializer.save()
+            return
+
+        if getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Only administrators and franchise heads can update staff.")
+
+        franchise = _user_franchise(user)
+        if not franchise or serializer.instance.franchise_id != franchise.pk:
+            raise PermissionDenied("You can only update staff from your own franchise.")
+        requested_franchise = serializer.validated_data.get("franchise", franchise)
+        if requested_franchise.pk != franchise.pk:
+            raise PermissionDenied("You cannot move staff to another franchise.")
+        serializer.save(franchise=franchise)
+
+    def perform_destroy(self, instance):
+        user = self.request.user
+        if not _is_admin(user) and getattr(user, "role", None) != "franchise_head":
+            raise PermissionDenied("Only administrators and franchise heads can delete staff.")
+        if not _is_admin(user):
+            franchise = _user_franchise(user)
+            if not franchise or instance.franchise_id != franchise.pk:
+                raise PermissionDenied("You can only delete staff from your own franchise.")
+        if instance.user:
+            instance.user.delete()
+        else:
+            instance.delete()
+
     def delete(self, request, *args, **kwargs):
         staff = self.get_object()
         staff_name = staff.name
-        if staff.user:
-            staff.user.delete()  # deletes both User and linked Staff due to CASCADE
-        else:
-            staff.delete()
+        self.perform_destroy(staff)
         return Response(
-            {"detail": f"Staff '{staff_name}' and linked user deleted."},
-            status=status.HTTP_204_NO_CONTENT
+            {"detail": f"Staff '{staff_name}' and linked login account deleted."},
+            status=status.HTTP_200_OK,
         )
