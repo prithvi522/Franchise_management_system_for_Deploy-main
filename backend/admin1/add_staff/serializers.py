@@ -85,17 +85,19 @@ class StaffSerializer(serializers.ModelSerializer):
             )
 
         email_in_use = User.objects.filter(email__iexact=attrs.get("email", "")).exists()
-        if self.instance is None and not attrs.get("password") and not email_in_use and not attrs.get("send_credentials"):
+        send_credentials = attrs.get("send_credentials", False)
+        if self.instance is None and not attrs.get("password") and not email_in_use and not send_credentials:
             raise serializers.ValidationError(
-                {"password": "A password is required when creating a staff login."}
+                {"password": "A password is required unless a password setup email is requested."}
             )
-        if self.instance is None and not email_in_use and attrs.get("password") and len(attrs["password"]) < 8:
+        if self.instance is None and not email_in_use and not send_credentials and attrs.get("password") and len(attrs["password"]) < 8:
             raise serializers.ValidationError(
                 {"password": "Password must contain at least 8 characters."}
             )
         if (
             self.instance is None
             and not email_in_use
+            and not send_credentials
             and attrs.get("password")
             and attrs["password"][0] != attrs["password"][0].upper()
         ):
@@ -108,7 +110,7 @@ class StaffSerializer(serializers.ModelSerializer):
         email = validated_data.pop("email")
         password = validated_data.pop("password", None)
         send_credentials = validated_data.pop("send_credentials", False)
-        if send_credentials and not password:
+        if send_credentials:
             password = get_random_string(
                 22,
                 allowed_chars="abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%",
@@ -155,7 +157,7 @@ class StaffSerializer(serializers.ModelSerializer):
             return staff
 
         try:
-            send_staff_credentials_email(staff, password)
+            send_staff_credentials_email(staff)
             staff.credentials_email_status = "sent"
             staff.credentials_email_error_code = None
         except StaffCredentialsEmailError as exc:

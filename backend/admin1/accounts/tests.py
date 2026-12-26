@@ -11,7 +11,7 @@ User = get_user_model()
 
 @override_settings(
     EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-    DEFAULT_FROM_EMAIL="prithvirajgavali044@gmail.com",
+    DEFAULT_FROM_EMAIL="shoratinnovations@gmail.com",
     PASSWORD_RESET_URL="https://frontend.example.test/reset-password",
     REST_FRAMEWORK={
         "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -42,7 +42,7 @@ class PasswordResetTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("If an active account matches", response.data["detail"])
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].from_email, "prithvirajgavali044@gmail.com")
+        self.assertEqual(mail.outbox[0].from_email, "shoratinnovations@gmail.com")
         self.assertEqual(mail.outbox[0].to, [self.user.email])
 
     def test_request_does_not_reveal_unknown_account(self):

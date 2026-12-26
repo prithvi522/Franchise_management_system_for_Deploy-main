@@ -33,8 +33,8 @@ const credentialsEmailFailureMessages = {
   smtp_authentication_failed: "Gmail SMTP authentication failed. Verify EMAIL_HOST_USER and its Google App Password.",
   smtp_connection_timeout: "The SMTP connection timed out. Check the backend host's outbound port 587 access and retry.",
   smtp_connection_failed: "The backend could not connect to Gmail SMTP. Check the SMTP host, port, and network access.",
-  smtp_sender_rejected: "Gmail rejected the configured sender. Verify the Gmail account and Google App Password in the backend environment.",
-  smtp_sender_configuration_error: "EMAIL_HOST_USER and DEFAULT_FROM_EMAIL must match in the backend environment.",
+  smtp_sender_rejected: "Gmail rejected the configured sender. Verify the official Gmail account and its Google App Password in the backend environment.",
+  smtp_sender_configuration_error: "Set EMAIL_HOST_USER and DEFAULT_FROM_EMAIL to shoratinnovations@gmail.com in the backend environment.",
   smtp_recipient_rejected: "Gmail rejected the staff recipient address. Verify the staff email and try again.",
   smtp_tls_configuration_error: "Gmail SMTP requires port 587 with TLS enabled and SSL disabled.",
   smtp_backend_rejected_message: "The SMTP backend did not accept the message.",
@@ -153,7 +153,24 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
       return;
     }
 
-    // A new profile with an existing login email does not need another password.
+    if (!staffData && !sendCredentials && !password.trim()) {
+      alert("Password is required unless you send a one-time password setup link.");
+      return;
+    }
+
+    // The checked email option creates a random server-side secret and sends a one-time setup link.
+    if (!staffData && !sendCredentials && password.trim() !== "") {
+      if (password.length < 8) {
+        alert("Password must contain at least 8 characters");
+        return;
+      }
+      if (password[0] !== password[0].toUpperCase()) {
+        alert("Password must start with an uppercase letter");
+        return;
+      }
+    }
+
+    // Editing an account only validates a password when the admin entered one.
     if (staffData && password.trim() !== "") {
       if (password.length < 8) {
         alert("Password must contain at least 8 characters");
@@ -175,6 +192,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
       };
 
       if (!password.trim()) delete payload.password;
+      if (sendCredentials) delete payload.password;
       if (staffData) delete payload.send_credentials;
 
       await onSubmit(payload);
@@ -219,25 +237,29 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
             <Input type="email" name="email" value={formData.email} onChange={handleChange} autoComplete="off" placeholder="example@mail.com" />
             {!staffData && <p className="mt-1 text-xs text-gray-500">An email already used for login is allowed; the new profile will not get a separate login.</p>}
           </div>
-<div className="relative">
-  <Label>Password</Label>
-  <Input
-    type={showPassword ? "text" : "password"}
-    name="password"
-    value={formData.password}
-    onChange={handleChange}
-    autoComplete="new-password"
-    placeholder={staffData ? "Leave blank to keep current password" : "8+ characters for a new login"}
-    className="pr-10 h-10" // Set a fixed height
-  />
-  <button
-    type="button"
-    onClick={() => setShowPassword(!showPassword)}
-    className="absolute right-2 inset-y-0 flex items-center justify-center text-gray-500 mt-5"
-  >
-    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-  </button>
-</div>
+{(!sendCredentials || staffData) ? (
+  <div className="relative">
+    <Label>Password</Label>
+    <Input
+      type={showPassword ? "text" : "password"}
+      name="password"
+      value={formData.password}
+      onChange={handleChange}
+      autoComplete="new-password"
+      placeholder={staffData ? "Leave blank to keep current password" : "8+ characters, starts uppercase"}
+      className="pr-10 h-10"
+    />
+    <button
+      type="button"
+      onClick={() => setShowPassword(!showPassword)}
+      className="absolute right-2 inset-y-0 flex items-center justify-center text-gray-500 mt-5"
+    >
+      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+    </button>
+  </div>
+) : (
+  <p className="self-center text-sm text-gray-600">The staff member will choose a password from a one-time setup link sent to their email.</p>
+)}
 
 
 
@@ -251,9 +273,9 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
                 className="mt-1"
               />
               <span>
-                <span className="block font-medium">Send login credentials by email (optional)</span>
+                <span className="block font-medium">Send password setup link by email (optional)</span>
                 <span className="text-xs text-gray-500">
-                  Sends the staff email, role and password using the configured backend Gmail account. If this email already has a login, no separate login or credentials email is created.
+                  Sends a one-time password setup link from shoratinnovations@gmail.com. If this email already has a login, no separate login or setup email is created.
                 </span>
               </span>
             </label>
@@ -375,7 +397,7 @@ const StaffManagement = () => {
     if (!res.data.login_account_created) {
       setEmailNotice("Staff profile created. This email already belongs to a login, so no separate staff login was created.");
     } else if (staffData.send_credentials && res.data.credentials_email_status === "sent") {
-      setEmailNotice("Staff account created and login credentials emailed successfully.");
+      setEmailNotice("Staff created. The one-time password setup email was accepted by the mail server.");
     } else if (staffData.send_credentials && res.data.credentials_email_status === "failed") {
       const reason = credentialsEmailFailureMessages[res.data.credentials_email_error_code] || "Check the backend logs for the SMTP failure category and try again.";
       setEmailNotice(`Staff created, but the credentials email failed. ${reason}`);
@@ -405,7 +427,7 @@ const StaffManagement = () => {
       const res = await api.post(`staff/${staff.id}/resend-credentials/`);
       setStaffList((prev) => prev.map((item) => item.id === staff.id ? res.data : item));
       if (res.data.credentials_email_status === "sent") {
-        setEmailNotice("Staff account password was reset and credentials email accepted by the mail server.");
+        setEmailNotice("The one-time password setup email was accepted by the mail server.");
       } else {
         const reason = credentialsEmailFailureMessages[res.data.credentials_email_error_code] || "Check backend logs for the safe failure category.";
         setEmailNotice(`Staff account remains available, but the credentials email failed. ${reason}`);

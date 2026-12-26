@@ -6,7 +6,7 @@
 
 ## Email failure diagnosis
 
-The application reads Gmail SMTP credentials from backend environment variables. `EMAIL_HOST_PASSWORD` defaults to an empty value, so a deployment that omits the Google App Password cannot authenticate. The repository does not include the deployed environment or SMTP logs, therefore the exact live failure cannot be distinguished between a missing secret, Gmail authentication, network timeout, or recipient rejection. If the earlier deployment used a Render Free web service, outbound Gmail SMTP on port 587 is blocked there; this branch's deployment target is Hostinger VPS.
+The application reads Gmail SMTP credentials from backend environment variables. `EMAIL_HOST_PASSWORD` defaults to an empty value, so a deployment that omits the Google App Password cannot authenticate. The repository does not include the live Render environment or logs, so the exact SMTP exception cannot be verified here. The error sentence in the supplied recording is absent from this branch's frontend source, indicating a deployment/source mismatch. Render Free web services block outbound Gmail SMTP on port 587, so a timeout is expected on that plan.
 
 The staff API and UI now agree on `send_credentials`. Staff and login records commit before email is attempted, and SMTP failures preserve the created profile. The API persists `not_requested`, `sent`, or `failed`. `sent` records SMTP backend acceptance only; it is not proof that a message reached an inbox. See [`EMAIL_DELIVERY_DIAGNOSIS.md`](EMAIL_DELIVERY_DIAGNOSIS.md) for the safe staging procedure.
 
@@ -14,11 +14,11 @@ The screenshot's duplicate-name/email error is handled separately from SMTP. Sta
 
 ## Changes made
 
-- Moved staff credentials delivery to a plain-text plus HTML message with the required subject, sender, staff name, login email, initial password, role, franchise, sign-in URL, password-change instruction, and support address.
+- Moved staff credentials delivery to a plain-text plus HTML message with the required subject, official sender, staff name, login email, role, franchise, sign-in URL, and a secure one-time password setup link. Passwords are not placed in the email or API response.
 - Added safe SMTP failure categories and structured logs for missing configuration, Gmail authentication, connection timeout/failure, TLS configuration, sender rejection, and recipient rejection. Message bodies, passwords, App Passwords, and raw SMTP details are not returned to the frontend.
-- Stored delivery status on the staff record and added an admin-only resend endpoint. A failed resend keeps the existing password and staff record; an accepted retry rotates the temporary password and requires a password change at first sign-in.
+- Stored delivery status on the staff record and added an admin-only resend endpoint. A failed resend keeps the staff record and existing account password; an accepted retry invalidates the prior setup token and sends a fresh one-time password setup link.
 - Allowed staff profiles without a franchise and allowed duplicate staff contact names/emails. The User table's unique login email remains intact.
-- Added mandatory initial password change for email-created staff logins and throttled, generic-response password reset endpoints with one-use Django reset tokens.
+- Added one-use password setup links for email-created staff logins and throttled, generic-response password reset endpoints with expiring Django tokens.
 - Removed baked-in Render hostnames from Django settings. Production now requires explicit `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and PostgreSQL `DATABASE_URL`; local SQLite remains available only with debug enabled. Added HTTPS security settings and configurable media root.
 - Restricted global franchise dashboard statistics to authenticated admins, removed a hard-coded franchise password fallback, and stopped returning raw franchise deletion exceptions or printing staff/franchise identifiers.
 - Fixed monthly attendance summaries to filter by both month and year.
@@ -59,12 +59,13 @@ EMAIL_PORT=587
 EMAIL_USE_TLS=True
 EMAIL_USE_SSL=False
 EMAIL_TIMEOUT=30
-EMAIL_HOST_USER=prithvirajgavali044@gmail.com
+EMAIL_HOST_USER=shoratinnovations@gmail.com
 EMAIL_HOST_PASSWORD=<Google App Password>
-DEFAULT_FROM_EMAIL=prithvirajgavali044@gmail.com
-SERVER_EMAIL=prithvirajgavali044@gmail.com
+DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com
+SERVER_EMAIL=shoratinnovations@gmail.com
 FRONTEND_URL=https://FRONTEND_DOMAIN_PLACEHOLDER
 PASSWORD_RESET_URL=https://FRONTEND_DOMAIN_PLACEHOLDER/reset-password
+PASSWORD_RESET_TIMEOUT=86400
 SUPPORT_EMAIL=shoratinnovations@gmail.com
 ```
 

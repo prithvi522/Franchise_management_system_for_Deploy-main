@@ -1,24 +1,16 @@
 # Staff credential email diagnosis
 
-## Finding
+## Findings
 
-The backend SMTP password is intentionally read from `EMAIL_HOST_PASSWORD` and defaults to an empty value. A deployment that does not configure that backend secret cannot authenticate to Gmail. The repository does not contain the live Hostinger or former Render environment, so it cannot establish whether the actual service is missing the App Password, has a network restriction, or is using a different configuration. A real staging inbox delivery has not been performed from this workspace.
+The staff form sends `send_credentials: true` when checked. The staff serializer creates and commits the login and staff profile before it attempts email delivery. It returns a persisted `not_requested`, `sent`, or `failed` state; `sent` means Django's SMTP backend accepted one message, not that it reached the inbox. The recipient is `staff.user.email`, created from the staff email field.
 
-The add-staff UI sends `send_credentials: true` only when the admin checks the option. The serializer validates the request, commits the staff/login records, and then calls the mail service. Delivery failure therefore does not remove the new staff record. The configured recipient is the login email on the linked staff user. Staff credentials and password reset messages use the backend's `DEFAULT_FROM_EMAIL` sender.
+The error sentence shown in the supplied recording is not present in this branch's frontend source. That is evidence that the deployed frontend and this branch do not match. The live Render environment variables and service logs are not available to this workspace, so the exact exception from that deployment cannot be claimed from the recording's generic toast alone. Render's current outbound network rules also block ports 465 and 587 on Free web services; if this backend is on a Free instance, Gmail SMTP on port 587 will time out even with valid credentials.
 
-The staff message subject is `Your Shorat Innovations Staff Login Credentials`. Password reset messages also use `DEFAULT_FROM_EMAIL`.
+Code-level fixes in this branch use the required official sender, log a safe SMTP category plus SMTP response code (when available), and send an expiring, one-use password setup link instead of putting a password in email. SMTP failure leaves the created account and staff profile in place. Admin resend rotates the account's inaccessible temporary secret and issues a fresh setup link without creating another staff row.
 
-## Result contract
+## Render environment variables
 
-- `not_requested`: the checkbox was unchecked; the system did not call the email backend.
-- `sent`: Django's SMTP backend accepted one message. This does not prove inbox placement or reading.
-- `failed`: the message was not accepted, the SMTP configuration failed, or the contact email already belongs to a different login account and cannot receive a second set of credentials.
-
-Delivery state and the safe error category are saved on the staff record. Passwords and SMTP exception text are not returned to the browser. The admin can retry for a linked account; a retry creates a fresh temporary password and changes it only if the mail backend accepts the email. Staff contact records may reuse a name or email. Since account email is the unique login identifier, a duplicate contact email creates the staff profile without creating a second login.
-
-## Gmail configuration
-
-Configure these on the backend process only:
+Set these on the **backend web service** in Render's Environment page. Do not add SMTP values to frontend `VITE_*` variables:
 
 ```ini
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
@@ -27,22 +19,27 @@ EMAIL_PORT=587
 EMAIL_USE_TLS=True
 EMAIL_USE_SSL=False
 EMAIL_TIMEOUT=30
-EMAIL_HOST_USER=prithvirajgavali044@gmail.com
-EMAIL_HOST_PASSWORD=<Google App Password>
-DEFAULT_FROM_EMAIL=prithvirajgavali044@gmail.com
-SERVER_EMAIL=prithvirajgavali044@gmail.com
+EMAIL_HOST_USER=shoratinnovations@gmail.com
+EMAIL_HOST_PASSWORD=<Google App Password for shoratinnovations@gmail.com>
+DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com
+SERVER_EMAIL=shoratinnovations@gmail.com
+FRONTEND_URL=https://<frontend-domain>
+PASSWORD_RESET_URL=https://<frontend-domain>/reset-password
+PASSWORD_RESET_TIMEOUT=86400
 ```
 
-Use an App Password generated for the configured Gmail account after enabling Google's two-step verification. Do not use the account password. Keep the App Password in the backend environment or a permissions-restricted backend `.env` file; never add it to a `VITE_*` variable, Git, a frontend build environment, screenshots, or an API response.
+The password must be an App Password generated for the same Gmail account after two-step verification is enabled. Never use a normal Gmail password. `EMAIL_HOST_USER` and `DEFAULT_FROM_EMAIL` must both be the official address. The App Password must stay in Render's backend secret environment.
 
-## Safe staging verification
+Render Free web services cannot open outbound SMTP connections on port 587. A timeout category on Free is therefore a platform restriction; use a paid Render instance for SMTP or choose an email provider's HTTPS API. On a paid Render service, the Gmail SMTP settings above can use STARTTLS on 587.
 
-1. Configure the backend environment using the deployment guide and restart the backend service.
-2. Check that Django starts cleanly and that the email settings are present without printing the password. Do not use a production staff address for the first send.
-3. Sign in as an admin and create a uniquely named staging staff record addressed to a mailbox you control. Select **Send login credentials by email**.
-4. Confirm the API response reports `credentials_email_status: "sent"`, and that the message appears in the destination inbox with the expected sender, subject, recipient, role, franchise, and login URL. The response alone proves only backend acceptance.
-5. Sign in with the temporary password, confirm the first-login password-change screen is required, change the password, then confirm normal role-scoped pages work.
-6. For a failure, inspect backend logs for the safe category: authentication failure, connection timeout/failure, sender rejection, recipient rejection, TLS configuration, missing SMTP configuration, or general delivery failure. Logs never include the message body or SMTP password.
-7. Correct the environment and use **Resend credentials** on that staging record. Verify the fresh temporary password works and the original staff record remains singular.
+## Safe verification
 
-CI uses Django's in-memory email backend. The tests validate message construction and delivery outcomes without contacting Gmail. They are not a staging inbox test.
+1. In Render, confirm the service is deploying this feature branch/commit and check its plan. The error sentence from the recording must disappear after the frontend is rebuilt from the updated source.
+2. In the backend Environment page, verify each variable above is present. Do not print or share `EMAIL_HOST_PASSWORD`.
+3. In Render Logs, reproduce once with a test staff address you control. Read the `Staff credentials email failed` category: `smtp_authentication_failed` indicates credentials/provider auth; `smtp_connection_timeout` indicates an outbound network/port issue; `smtp_sender_rejected` indicates sender authorization; `smtp_recipient_rejected` indicates recipient rejection; `smtp_tls_configuration_error` indicates TLS settings.
+4. Create a uniquely named staging staff record using a mailbox you control and check **Send login credentials by email**. Confirm the response has `credentials_email_status: "sent"` and the email arrives from the official address at the staff email address.
+5. Open the password setup link, choose a password, verify sign-in, then try the same link again and confirm it is rejected. The setup link expires after 24 hours by default.
+6. Force a safe SMTP configuration failure in a non-production environment and verify the staff record remains. Use **Resend credentials** after restoring SMTP; verify one staff row and a fresh setup link.
+7. Create another staff contact using an email already attached to a login. Confirm the profile is allowed and the response explains that no second login or setup email was created.
+
+CI tests use Django's in-memory email backend and do not send real messages. Inbox receipt must be verified against a real staging mailbox.

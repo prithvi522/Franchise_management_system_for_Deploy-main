@@ -260,16 +260,19 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() == "true"
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() == "true"
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "30"))
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "prithvirajgavali044@gmail.com").strip()
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "shoratinnovations@gmail.com").strip()
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").strip().replace(" ", "")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "prithvirajgavali044@gmail.com").strip()
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "shoratinnovations@gmail.com").strip()
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled.")
 
 # ── Security behind a TLS-terminating reverse proxy ───────────────
-SERVER_EMAIL = os.getenv("SERVER_EMAIL", "prithvirajgavali044@gmail.com").strip()
+SERVER_EMAIL = os.getenv("SERVER_EMAIL", "shoratinnovations@gmail.com").strip()
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
 PASSWORD_RESET_URL = os.getenv("PASSWORD_RESET_URL", f"{FRONTEND_URL}/reset-password")
+PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT", "86400"))
+if PASSWORD_RESET_TIMEOUT <= 0:
+    raise ImproperlyConfigured("PASSWORD_RESET_TIMEOUT must be a positive number of seconds.")
 SUPPORT_EMAIL = os.getenv("SUPPORT_EMAIL", "shoratinnovations@gmail.com").strip()
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

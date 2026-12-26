@@ -33,12 +33,13 @@ EMAIL_PORT=587
 EMAIL_USE_TLS=True
 EMAIL_USE_SSL=False
 EMAIL_TIMEOUT=30
-EMAIL_HOST_USER=prithvirajgavali044@gmail.com
+EMAIL_HOST_USER=shoratinnovations@gmail.com
 EMAIL_HOST_PASSWORD=<Google App Password; backend secret>
-DEFAULT_FROM_EMAIL=prithvirajgavali044@gmail.com
-SERVER_EMAIL=prithvirajgavali044@gmail.com
+DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com
+SERVER_EMAIL=shoratinnovations@gmail.com
+PASSWORD_RESET_TIMEOUT=86400
 ```
 
-The App Password belongs only in the backend runtime environment. The frontend receives only the backend API origin. Production requires `DJANGO_DEBUG=False`, a unique `SECRET_KEY`, explicit `ALLOWED_HOSTS`, CORS/CSRF origins, and a PostgreSQL `DATABASE_URL`.
+The App Password belongs only in the backend runtime environment. The frontend receives only the backend API origin. Production requires `DJANGO_DEBUG=False`, a unique `SECRET_KEY`, explicit `ALLOWED_HOSTS`, CORS/CSRF origins, and a PostgreSQL `DATABASE_URL`. Render Free web services block outbound SMTP on ports 465 and 587; use a paid instance for Gmail SMTP, or an email provider's HTTPS API.
 
 `backend/Procfile` remains for the earlier Render configuration. Hostinger uses the systemd process described in the Hostinger guide; apply migrations only after reviewing the plan and taking a database backup.

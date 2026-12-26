@@ -158,7 +158,7 @@ class StaffResendCredentialsAPIView(APIView):
                 staff.user.set_password(initial_password)
                 staff.user.password_change_required = True
                 staff.user.save(update_fields=["password", "password_change_required"])
-                send_staff_credentials_email(staff, initial_password)
+                send_staff_credentials_email(staff)
                 staff.credentials_email_status = "sent"
                 staff.credentials_email_error_code = None
                 staff.save(update_fields=["credentials_email_status", "credentials_email_error_code"])
