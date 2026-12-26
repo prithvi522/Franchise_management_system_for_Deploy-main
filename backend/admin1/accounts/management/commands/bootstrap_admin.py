@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
-    help = "Create or reset the temporary admin account from Render environment variables."
+    help = "Create or reset an administrator from BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD."
 
     def handle(self, *args, **options):
         email = os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip()

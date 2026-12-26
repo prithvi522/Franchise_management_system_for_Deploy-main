@@ -22,9 +22,9 @@ User = get_user_model()
     EMAIL_USE_TLS=True,
     EMAIL_USE_SSL=False,
     EMAIL_TIMEOUT=30,
-    EMAIL_HOST_USER="shoratinnovations@gmail.com",
+    EMAIL_HOST_USER="prithvirajgavali044@gmail.com",
     EMAIL_HOST_PASSWORD="test-gmail-app-password",
-    DEFAULT_FROM_EMAIL="shoratinnovations@gmail.com",
+    DEFAULT_FROM_EMAIL="prithvirajgavali044@gmail.com",
     STAFF_CREDENTIALS_EMAIL_TEST_MODE=True,
 )
 class StaffCredentialsEmailTests(TestCase):
@@ -100,7 +100,7 @@ class StaffCredentialsEmailTests(TestCase):
         response = self.create_staff_with_email()
 
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(mail.outbox[0].from_email, "shoratinnovations@gmail.com")
+        self.assertEqual(mail.outbox[0].from_email, "prithvirajgavali044@gmail.com")
 
     def test_credentials_email_uses_staff_recipient(self):
         response = self.create_staff_with_email()
@@ -159,7 +159,7 @@ class StaffCredentialsEmailTests(TestCase):
 
     @patch(
         "admin1.add_staff.email_service.EmailMultiAlternatives.send",
-        side_effect=smtplib.SMTPSenderRefused(550, b"sender rejected", "shoratinnovations@gmail.com"),
+        side_effect=smtplib.SMTPSenderRefused(550, b"sender rejected", "prithvirajgavali044@gmail.com"),
     )
     def test_smtp_sender_rejection_is_reported(self, _send_mail):
         response = self.create_staff_with_email()

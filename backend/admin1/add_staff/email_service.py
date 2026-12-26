@@ -9,7 +9,6 @@ from django.core.mail import EmailMultiAlternatives
 
 logger = logging.getLogger(__name__)
 
-SENDER_ADDRESS = "shoratinnovations@gmail.com"
 SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 IN_MEMORY_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
@@ -58,8 +57,9 @@ def send_staff_credentials_email(staff, initial_password):
         _raise_delivery_error(staff, "smtp_tls_configuration_error")
 
     if (
-        settings.EMAIL_HOST_USER.casefold() != SENDER_ADDRESS
-        or settings.DEFAULT_FROM_EMAIL.casefold() != SENDER_ADDRESS
+        not settings.EMAIL_HOST_USER.strip()
+        or not settings.DEFAULT_FROM_EMAIL.strip()
+        or settings.EMAIL_HOST_USER.casefold() != settings.DEFAULT_FROM_EMAIL.casefold()
     ):
         _raise_delivery_error(staff, "smtp_sender_configuration_error")
 

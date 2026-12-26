@@ -4,9 +4,9 @@
 
 The backend SMTP password is intentionally read from `EMAIL_HOST_PASSWORD` and defaults to an empty value. A deployment that does not configure that backend secret cannot authenticate to Gmail. The repository does not contain the live Hostinger or former Render environment, so it cannot establish whether the actual service is missing the App Password, has a network restriction, or is using a different configuration. A real staging inbox delivery has not been performed from this workspace.
 
-The add-staff UI sends `send_credentials: true` only when the admin checks the option. The serializer validates the request, commits the staff/login records, and then calls the mail service. Delivery failure therefore does not remove the new staff record. The configured recipient is the login email on the linked staff user. The configured sender must be `shoratinnovations@gmail.com`.
+The add-staff UI sends `send_credentials: true` only when the admin checks the option. The serializer validates the request, commits the staff/login records, and then calls the mail service. Delivery failure therefore does not remove the new staff record. The configured recipient is the login email on the linked staff user. Staff credentials and password reset messages use the backend's `DEFAULT_FROM_EMAIL` sender.
 
-The message subject is `Your Shorat Innovations Staff Login Credentials`.
+The staff message subject is `Your Shorat Innovations Staff Login Credentials`. Password reset messages also use `DEFAULT_FROM_EMAIL`.
 
 ## Result contract
 
@@ -27,13 +27,13 @@ EMAIL_PORT=587
 EMAIL_USE_TLS=True
 EMAIL_USE_SSL=False
 EMAIL_TIMEOUT=30
-EMAIL_HOST_USER=shoratinnovations@gmail.com
+EMAIL_HOST_USER=prithvirajgavali044@gmail.com
 EMAIL_HOST_PASSWORD=<Google App Password>
-DEFAULT_FROM_EMAIL=shoratinnovations@gmail.com
-SERVER_EMAIL=shoratinnovations@gmail.com
+DEFAULT_FROM_EMAIL=prithvirajgavali044@gmail.com
+SERVER_EMAIL=prithvirajgavali044@gmail.com
 ```
 
-Use an App Password generated for `shoratinnovations@gmail.com` after enabling Google's two-step verification. Do not use the account password. Keep the App Password in the backend environment or a permissions-restricted backend `.env` file; never add it to a `VITE_*` variable, Git, a frontend build environment, screenshots, or an API response.
+Use an App Password generated for the configured Gmail account after enabling Google's two-step verification. Do not use the account password. Keep the App Password in the backend environment or a permissions-restricted backend `.env` file; never add it to a `VITE_*` variable, Git, a frontend build environment, screenshots, or an API response.
 
 ## Safe staging verification
 

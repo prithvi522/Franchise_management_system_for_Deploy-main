@@ -33,8 +33,8 @@ const credentialsEmailFailureMessages = {
   smtp_authentication_failed: "Gmail SMTP authentication failed. Verify EMAIL_HOST_USER and its Google App Password.",
   smtp_connection_timeout: "The SMTP connection timed out. Check the backend host's outbound port 587 access and retry.",
   smtp_connection_failed: "The backend could not connect to Gmail SMTP. Check the SMTP host, port, and network access.",
-  smtp_sender_rejected: "Gmail rejected the sender. Confirm EMAIL_HOST_USER and DEFAULT_FROM_EMAIL are shoratinnovations@gmail.com.",
-  smtp_sender_configuration_error: "Set EMAIL_HOST_USER and DEFAULT_FROM_EMAIL to shoratinnovations@gmail.com.",
+  smtp_sender_rejected: "Gmail rejected the configured sender. Verify the Gmail account and Google App Password in the backend environment.",
+  smtp_sender_configuration_error: "EMAIL_HOST_USER and DEFAULT_FROM_EMAIL must match in the backend environment.",
   smtp_recipient_rejected: "Gmail rejected the staff recipient address. Verify the staff email and try again.",
   smtp_tls_configuration_error: "Gmail SMTP requires port 587 with TLS enabled and SSL disabled.",
   smtp_backend_rejected_message: "The SMTP backend did not accept the message.",
@@ -253,7 +253,7 @@ const StaffDialog = ({ open, onClose, onSubmit, staffData, franchises, franchise
               <span>
                 <span className="block font-medium">Send login credentials by email (optional)</span>
                 <span className="text-xs text-gray-500">
-                  Sends the staff email, role and password from shoratinnovations@gmail.com. If this email already has a login, no separate login or credentials email is created.
+                  Sends the staff email, role and password using the configured backend Gmail account. If this email already has a login, no separate login or credentials email is created.
                 </span>
               </span>
             </label>
